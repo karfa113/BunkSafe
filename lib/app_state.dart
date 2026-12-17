@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'models.dart';
+import 'services/csv_io.dart';
 import 'services/notification_service.dart';
 import 'services/widget_sync.dart';
 import 'storage.dart';
@@ -11,7 +12,6 @@ class AppState extends ChangeNotifier {
   List<ClassItem> _routine = [];
   Map<String, AttendanceStatus> _records = {};
   double _threshold = 75;
-  ThemeMode _themeMode = ThemeMode.system;
   List<Subject> _subjects = [];
   List<ExtraClass> _extras = [];
   List<Holiday> _holidays = [];
@@ -22,7 +22,6 @@ class AppState extends ChangeNotifier {
     _routine = storage.loadRoutine();
     _records = storage.loadAttendance();
     _threshold = storage.loadThreshold();
-    _themeMode = _parseTheme(storage.loadTheme());
     _subjects = storage.loadSubjects();
     _extras = storage.loadExtras();
     _holidays = storage.loadHolidays();
@@ -78,7 +77,6 @@ class AppState extends ChangeNotifier {
   List<ClassItem> get routine => List.unmodifiable(_routine);
   Map<String, AttendanceStatus> get records => Map.unmodifiable(_records);
   double get threshold => _threshold;
-  ThemeMode get themeMode => _themeMode;
   List<ExtraClass> get extras => List.unmodifiable(_extras);
   List<Holiday> get holidays {
     final list = [..._holidays]..sort((a, b) => a.start.compareTo(b.start));
@@ -142,9 +140,6 @@ class AppState extends ChangeNotifier {
     return List.unmodifiable(list);
   }
 
-  List<String> get subjectNames =>
-      subjects.map((s) => s.name).toList(growable: false);
-
   Subject? findSubject(String name) {
     for (final s in _subjects) {
       if (s.name.toLowerCase() == name.toLowerCase()) return s;
@@ -155,28 +150,6 @@ class AppState extends ChangeNotifier {
   Color colorForSubject(String name) => kSubjectAccent;
 
   int _defaultColorFor(String name) => kSubjectAccent.toARGB32();
-
-  ThemeMode _parseTheme(String s) {
-    switch (s) {
-      case 'light':
-        return ThemeMode.light;
-      case 'dark':
-        return ThemeMode.dark;
-      default:
-        return ThemeMode.system;
-    }
-  }
-
-  String _themeToString(ThemeMode m) {
-    switch (m) {
-      case ThemeMode.light:
-        return 'light';
-      case ThemeMode.dark:
-        return 'dark';
-      case ThemeMode.system:
-        return 'system';
-    }
-  }
 
   // ------- Routine -------
   List<ClassItem> classesForWeekday(int weekday) {
@@ -297,45 +270,35 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Apply [status] to every routine class for every date in
-  /// `[start, end]` (inclusive). Dates that fall inside a holiday range are
-  /// skipped. Returns `(daysProcessed, classesAffected)` so callers can show
-  /// a useful confirmation.
-  Future<(int, int)> bulkSetForRange(
-    DateTime start,
-    DateTime end,
+  /// Apply [status] to every routine class on each of [dates] (date parts
+  /// only). Holiday dates are skipped. Returns `(daysProcessed, marks)`.
+  Future<(int, int)> bulkSetForDates(
+    Iterable<DateTime> dates,
     AttendanceStatus status,
   ) async {
-    var s = DateTime(start.year, start.month, start.day);
-    var e = DateTime(end.year, end.month, end.day);
-    if (e.isBefore(s)) {
-      final t = s;
-      s = e;
-      e = t;
-    }
     int days = 0;
     int marks = 0;
-    var d = s;
-    while (!d.isAfter(e)) {
-      if (!isHolidayDate(d)) {
-        final ids = _routine
-            .where((c) => c.weekday == d.weekday)
-            .map((c) => c.id)
-            .toList();
-        if (ids.isNotEmpty) {
-          for (final id in ids) {
-            final k = keyFor(d, id);
-            if (status == AttendanceStatus.none) {
-              _records.remove(k);
-            } else {
-              _records[k] = status;
-            }
-          }
-          days++;
-          marks += ids.length;
+    final seen = <String>{};
+    for (final raw in dates) {
+      final d = DateTime(raw.year, raw.month, raw.day);
+      final key = DateFormat('yyyy-MM-dd').format(d);
+      if (!seen.add(key)) continue;
+      if (isHolidayDate(d)) continue;
+      final ids = _routine
+          .where((c) => c.weekday == d.weekday)
+          .map((c) => c.id)
+          .toList();
+      if (ids.isEmpty) continue;
+      for (final id in ids) {
+        final k = keyFor(d, id);
+        if (status == AttendanceStatus.none) {
+          _records.remove(k);
+        } else {
+          _records[k] = status;
         }
       }
-      d = d.add(const Duration(days: 1));
+      days++;
+      marks += ids.length;
     }
     if (marks > 0) {
       await storage.saveAttendance(_records);
@@ -343,6 +306,105 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     return (days, marks);
+  }
+
+  // ------- CSV export / import -------
+
+  /// Attendance marks as spreadsheet-friendly CSV:
+  /// `date,subject,class_id,status`.
+  String exportAttendanceCsv() {
+    final subjectsById = _allClassSubjects();
+    final entries = _records.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final buffer = StringBuffer('date,subject,class_id,status\n');
+    for (final entry in entries) {
+      final parts = entry.key.split('|');
+      if (parts.length < 2) continue;
+      final date = parts.first;
+      final id = parts.sublist(1).join('|');
+      buffer.writeln([
+        csvEscape(date),
+        csvEscape(subjectsById[id] ?? ''),
+        csvEscape(id),
+        csvEscape(entry.value.code),
+      ].join(','));
+    }
+    return buffer.toString();
+  }
+
+  /// Merges marks from a CSV produced by [exportAttendanceCsv].
+  /// Rows for unknown class ids (deleted classes) are skipped.
+  /// Returns `(applied, skipped)`.
+  Future<(int, int)> importAttendanceCsv(String text) async {
+    final lines = text
+        .split(RegExp(r'\r?\n'))
+        .where((l) => l.trim().isNotEmpty)
+        .toList();
+    if (lines.isEmpty) return (0, 0);
+
+    var start = 0;
+    final header =
+        parseCsvLine(lines.first).map((c) => c.trim().toLowerCase()).toList();
+    if (header.contains('date') || header.contains('status')) start = 1;
+
+    final knownIds = _allClassSubjects().keys.toSet();
+    var applied = 0;
+    var skipped = 0;
+    for (var i = start; i < lines.length; i++) {
+      final cells = parseCsvLine(lines[i]);
+      if (cells.length < 4) {
+        skipped++;
+        continue;
+      }
+      final date = DateTime.tryParse(cells[0].trim());
+      final id = cells[2].trim();
+      final status = _statusFromCsv(cells[3]);
+      if (date == null || id.isEmpty || status == null) {
+        skipped++;
+        continue;
+      }
+      if (!knownIds.contains(id)) {
+        skipped++;
+        continue;
+      }
+      final key = keyFor(date, id);
+      if (status == AttendanceStatus.none) {
+        _records.remove(key);
+      } else {
+        _records[key] = status;
+      }
+      applied++;
+    }
+
+    if (applied > 0) {
+      await storage.saveAttendance(_records);
+      _refreshTodayReminder();
+      notifyListeners();
+    }
+    return (applied, skipped);
+  }
+
+  AttendanceStatus? _statusFromCsv(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'p':
+      case 'present':
+      case 'attended':
+        return AttendanceStatus.present;
+      case 'a':
+      case 'absent':
+      case 'missed':
+        return AttendanceStatus.absent;
+      case 'o':
+      case 'off':
+      case 'excused':
+        return AttendanceStatus.off;
+      case '':
+      case '-':
+      case 'none':
+      case 'unmarked':
+        return AttendanceStatus.none;
+    }
+    return null;
   }
 
   // ------- Stats -------
@@ -440,43 +502,6 @@ class AppState extends ChangeNotifier {
     return c.toDouble();
   }
 
-  /// Per-subject safe-bunk count: how many additional held classes a student
-  /// can miss and still stay at or above the effective threshold.
-  /// Returns -1 if the subject is already below threshold.
-  int safeBunkForSubject(String subject) {
-    final pct = subjectPercent(subject);
-    final target = effectiveThreshold(subject);
-    if (pct < target) return -1;
-    final (p, t) = statsForSubject(subject);
-    int n = 0;
-    int held = t;
-    while (true) {
-      held++;
-      final newPct = (p / held) * 100;
-      if (newPct < target) break;
-      n++;
-      if (n > 999) break;
-    }
-    return n;
-  }
-
-  /// Classes the student must attend in a row to climb the subject back to its
-  /// effective threshold. Returns 0 when already at/above target.
-  int classesToReachThresholdForSubject(String subject) {
-    final pct = subjectPercent(subject);
-    final target = effectiveThreshold(subject);
-    if (pct >= target) return 0;
-    var (p, t) = statsForSubject(subject);
-    int n = 0;
-    while (true) {
-      p++;
-      t++;
-      n++;
-      final newPct = (p / t) * 100;
-      if (newPct >= target) return n;
-      if (n > 9999) return n;
-    }
-  }
 
   List<String> uniqueSubjects() {
     final set = <String>{};
@@ -488,17 +513,6 @@ class AppState extends ChangeNotifier {
     }
     final list = set.toList()..sort();
     return list;
-  }
-
-  double predictIfAbsent() {
-    final (p, t) = overallStats();
-    final nt = t + 1;
-    return (p / nt) * 100;
-  }
-
-  double predictIfPresent() {
-    final (p, t) = overallStats();
-    return ((p + 1) / (t + 1)) * 100;
   }
 
   /// Counts only raw Present/Absent marks (no ECA boost).
@@ -564,12 +578,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setThemeMode(ThemeMode m) async {
-    _themeMode = m;
-    await storage.saveTheme(_themeToString(m));
-    notifyListeners();
-  }
-
   Future<void> setEcaCount(int v) async {
     final next = v < 0 ? 0 : (v > 100 ? 100 : v);
     if (next == _ecaCount) return;
@@ -577,9 +585,6 @@ class AppState extends ChangeNotifier {
     await storage.saveEca(_ecaCount);
     notifyListeners();
   }
-
-  Future<void> incrementEca() => setEcaCount(_ecaCount + 1);
-  Future<void> decrementEca() => setEcaCount(_ecaCount - 1);
 
   Future<void> factoryReset() async {
     _routine = [];
@@ -589,7 +594,6 @@ class AppState extends ChangeNotifier {
     _holidays = [];
     _holidayDateCache = {};
     _threshold = 75;
-    _themeMode = ThemeMode.system;
     _ecaCount = 0;
     await storage.clearAll();
     _refreshTodayReminder();

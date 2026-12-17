@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../models.dart';
+import '../theme.dart';
+import 'sticker.dart';
 
 /// Polished bottom-sheet for adding (or editing) a Subject.
 /// Returns the trimmed name on success, or null if cancelled / duplicate.
@@ -276,94 +278,33 @@ class _AddSubjectSheetState extends State<_AddSubjectSheet> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
     final accent = kSubjectAccent;
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Container(
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1626) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 24,
-              offset: const Offset(0, -6),
-            ),
-          ],
+        decoration: const BoxDecoration(
+          color: AppColors.panel,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border(top: BorderSide(color: AppColors.outline, width: 2)),
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 18),
-                  decoration: BoxDecoration(
-                    color: cs.onSurface.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [accent, accent.withValues(alpha: 0.6)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: accent.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      _isEdit
-                          ? Icons.edit_rounded
-                          : Icons.bookmark_add_rounded,
-                      color: const Color(0xFF2E7D32),
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _isEdit ? 'Edit subject' : 'New subject',
-                          style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _isEdit
-                              ? 'Change the details.'
-                              : 'Add something you\'re studying.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: cs.onSurface.withValues(alpha: 0.65),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              const SheetHandle(),
+              SheetHeader(
+                title: _isEdit ? 'Edit subject' : 'New subject',
+                subtitle: _isEdit
+                    ? 'Change the details.'
+                    : 'Add something you are studying.',
+                icon: _isEdit
+                    ? Icons.edit_rounded
+                    : Icons.bookmark_add_rounded,
+                tone: StickerTone.lime,
               ),
               const SizedBox(height: 20),
               TextField(
@@ -375,56 +316,22 @@ class _AddSubjectSheetState extends State<_AddSubjectSheet> {
                 decoration: InputDecoration(
                   labelText: 'Subject name',
                   hintText: 'e.g. Discrete Mathematics',
-                  prefixIcon:
-                      Icon(Icons.menu_book_rounded, color: accent),
+                  prefixIcon: const Icon(Icons.menu_book_rounded),
                   errorText: _error,
-                  filled: true,
-                  fillColor: accent.withValues(alpha: 0.06),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide:
-                        BorderSide(color: accent.withValues(alpha: 0.3)),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide:
-                        BorderSide(color: accent.withValues(alpha: 0.25)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: accent, width: 2),
-                  ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               TextField(
                 controller: _teacherCtl,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   labelText: 'Teacher name',
                   hintText: 'e.g. Dr. Sharma',
-                  prefixIcon:
-                      Icon(Icons.person_outline, color: accent),
-                  filled: true,
-                  fillColor: accent.withValues(alpha: 0.06),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide:
-                        BorderSide(color: accent.withValues(alpha: 0.3)),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide:
-                        BorderSide(color: accent.withValues(alpha: 0.25)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: accent, width: 2),
-                  ),
+                  prefixIcon: Icon(Icons.person_rounded),
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               _PriorAttendanceSection(
                 accent: accent,
                 heldCtl: _heldCtl,
@@ -449,40 +356,32 @@ class _AddSubjectSheetState extends State<_AddSubjectSheet> {
                 onValueChanged: (v) =>
                     setState(() => _customThreshold = v),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: _busy
+                    child: StickerButton(
+                      label: 'CANCEL',
+                      tone: StickerTone.cream,
+                      expanded: true,
+                      onTap: _busy
                           ? null
                           : () => Navigator.of(context).pop(null),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text('Cancel'),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 2,
-                    child: FilledButton.icon(
-                      onPressed: _busy ? null : () => _submit(state),
-                      icon: Icon(_isEdit
+                    child: StickerButton(
+                      label: _busy
+                          ? 'SAVING…'
+                          : (_isEdit ? 'SAVE CHANGES' : 'ADD SUBJECT'),
+                      icon: _isEdit
                           ? Icons.check_rounded
-                          : Icons.add_rounded),
-                      label: Text(_busy
-                          ? 'Saving…'
-                          : (_isEdit ? 'Save changes' : 'Add subject')),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
+                          : Icons.add_rounded,
+                      tone: StickerTone.lime,
+                      expanded: true,
+                      onTap: _busy ? null : () => _submit(state),
                     ),
                   ),
                 ],
@@ -524,39 +423,40 @@ class _PriorAttendanceSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final autoPresent = manualSide == _ManualSide.absent;
     final autoAbsent = manualSide == _ManualSide.present;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withValues(alpha: 0.25)),
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.outline, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.history_rounded, size: 18, color: accent),
+              const Icon(
+                Icons.history_rounded,
+                size: 16,
+                color: AppColors.lime,
+              ),
               const SizedBox(width: 6),
-              const Text(
-                'Already attended some classes?',
-                style:
-                    TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+              const Expanded(
+                child: Text(
+                  'Already attended some classes?',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
-            'Optional — handy when you join mid-semester. Type any two; '
-            'the third fills in.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: cs.onSurface.withValues(alpha: 0.65),
-            ),
+            'Optional — handy when you join mid-semester. Type any two; the third fills in.',
+            style: AppText.body(11, color: AppColors.secondary),
           ),
           const SizedBox(height: 12),
           Row(
@@ -619,7 +519,6 @@ class _PriorField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return TextField(
       controller: controller,
       focusNode: focusNode,
@@ -630,37 +529,19 @@ class _PriorField extends StatelessWidget {
       ],
       textAlign: TextAlign.center,
       onChanged: onChanged,
-      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+      style: AppText.body(16, weight: FontWeight.w700),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(
-          fontSize: 12,
-          color: cs.onSurface.withValues(alpha: 0.7),
-        ),
         hintText: '0',
         helperText: isAuto ? 'auto' : ' ',
-        helperStyle: TextStyle(
-          fontSize: 10.5,
-          color: accent.withValues(alpha: 0.8),
-          fontWeight: FontWeight.w700,
+        helperStyle: AppText.body(
+          11,
+          weight: FontWeight.w700,
+          color: AppColors.lime,
         ),
         isDense: true,
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.0),
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: accent.withValues(alpha: 0.3)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: accent.withValues(alpha: 0.25)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: accent, width: 2),
-        ),
       ),
     );
   }
@@ -684,31 +565,33 @@ class _CustomThresholdSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withValues(alpha: 0.25)),
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.outline, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.flag_outlined, size: 18, color: accent),
+              const Icon(
+                Icons.flag_rounded,
+                size: 16,
+                color: AppColors.yellow,
+              ),
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
                   'Custom attendance target',
                   style: TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 13.5),
+                      fontWeight: FontWeight.w800, fontSize: 13),
                 ),
               ),
-              Switch.adaptive(
+              Switch(
                 value: enabled,
-                activeThumbColor: accent,
                 onChanged: onEnabledChanged,
               ),
             ],
@@ -717,20 +600,17 @@ class _CustomThresholdSection extends StatelessWidget {
             enabled
                 ? 'This subject targets ${value.round()}%.'
                 : 'Uses the global target (${globalDefault.toStringAsFixed(0)}%). Turn on to override.',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: cs.onSurface.withValues(alpha: 0.65),
-            ),
+            style: AppText.body(11, color: AppColors.secondary),
           ),
           if (enabled) ...[
             const SizedBox(height: 4),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                activeTrackColor: accent,
-                inactiveTrackColor: accent.withValues(alpha: 0.18),
-                thumbColor: accent,
-                overlayColor: accent.withValues(alpha: 0.16),
-                valueIndicatorColor: accent,
+                activeTrackColor: AppColors.lime,
+                inactiveTrackColor: AppColors.panel,
+                thumbColor: AppColors.lime,
+                overlayColor: AppColors.lime.withValues(alpha: 0.16),
+                valueIndicatorColor: AppColors.lime,
               ),
               child: Slider(
                 value: value.clamp(50.0, 95.0),

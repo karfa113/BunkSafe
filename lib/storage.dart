@@ -6,7 +6,6 @@ class StorageService {
   static const _kRoutine = 'routine_v1';
   static const _kAttendance = 'attendance_v1';
   static const _kThreshold = 'threshold_v1';
-  static const _kTheme = 'theme_v1';
   static const _kSubjects = 'subjects_v1';
   static const _kExtras = 'extras_v1';
   static const _kEca = 'eca_v1';
@@ -55,9 +54,6 @@ class StorageService {
 
   int loadEca() => prefs.getInt(_kEca) ?? 0;
   Future<void> saveEca(int v) async => prefs.setInt(_kEca, v);
-
-  String loadTheme() => prefs.getString(_kTheme) ?? 'system';
-  Future<void> saveTheme(String t) async => prefs.setString(_kTheme, t);
 
   List<Subject> loadSubjects() {
     final raw = prefs.getString(_kSubjects);

@@ -9,8 +9,9 @@ import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../services/routine_pdf.dart';
+import '../theme.dart';
 import '../widgets/add_subject_sheet.dart';
-import '../widgets/app_bar_percent.dart';
+import '../widgets/sticker.dart';
 
 class RoutineScreen extends StatelessWidget {
   const RoutineScreen({super.key});
@@ -42,45 +43,56 @@ class RoutineScreen extends StatelessWidget {
         .fold<int>(0, (a, b) => a > b.length ? a : b.length);
     final hasAny = maxN > 0;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Class Routine'),
-        actions: const [
-          AppBarPercent(),
-          SizedBox(width: 4),
-        ],
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 78),
-        child: FloatingActionButton.extended(
-          onPressed: () => _editClass(context, state, null),
-          icon: const Icon(Icons.add),
-          label: const Text('Add class'),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 160),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!hasAny)
-                const _EmptyRoutine()
-              else
-                _RoutineTable(
-                  byDay: byDay,
-                  teacherById: teacherById,
-                  cols: maxN,
-                  onCellTap: (c) => _classMenu(context, state, c),
+    return StickerScaffold(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 120),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('ROUTINE', style: AppText.screenTitle),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Your weekly class plan',
+                        style: AppText.body(12.5,
+                            color: AppColors.secondary),
+                      ),
+                    ],
+                  ),
                 ),
-              const SizedBox(height: 24),
-              _ExportPdfButton(
-                enabled: hasAny,
-                onTap: () => _exportPdf(context, state),
+                StickerPill(
+                  label: '${state.routine.length} CLASSES',
+                  tone: StickerTone.yellow,
+                  icon: Icons.event_note_rounded,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (!hasAny)
+              _EmptyRoutine(
+                onAdd: () => _editClass(context, state, null),
+              )
+            else
+              _RoutineTable(
+                byDay: byDay,
+                teacherById: teacherById,
+                onCellTap: (c) => _classMenu(context, state, c),
+                onDayAdd: (w) =>
+                    _editClass(context, state, null, weekday: w),
+                onReorder: (w, o, n) =>
+                    state.reorderClassesForDay(w, o, n),
               ),
-            ],
-          ),
+            const SizedBox(height: 16),
+            _ExportPdfButton(
+              enabled: hasAny,
+              onTap: () => _exportPdf(context, state),
+            ),
+          ],
         ),
       ),
     );
@@ -126,15 +138,19 @@ class RoutineScreen extends StatelessWidget {
   }
 
   Future<void> _editClass(
-      BuildContext context, AppState state, ClassItem? existing) async {
+      BuildContext context, AppState state, ClassItem? existing,
+      {int? weekday}) async {
     final defaultDay =
-        existing?.weekday ?? DateTime.now().weekday;
+        existing?.weekday ?? weekday ?? DateTime.now().weekday;
     final result = await showModalBottomSheet<List<ClassItem>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) =>
-          _ClassEditor(initial: existing, defaultWeekday: defaultDay),
+      builder: (ctx) => _ClassEditor(
+        initial: existing,
+        defaultWeekday: defaultDay,
+        lockWeekday: existing == null && weekday != null,
+      ),
     );
     if (result == null || result.isEmpty) return;
     if (existing == null) {
@@ -231,174 +247,259 @@ class RoutineScreen extends StatelessWidget {
 class _RoutineTable extends StatelessWidget {
   final Map<int, List<ClassItem>> byDay;
   final Map<String, String> teacherById;
-  final int cols;
   final void Function(ClassItem) onCellTap;
+  final void Function(int weekday) onDayAdd;
+  final void Function(int weekday, int oldIndex, int newIndex) onReorder;
+
   const _RoutineTable({
     required this.byDay,
     required this.teacherById,
-    required this.cols,
     required this.onCellTap,
+    required this.onDayAdd,
+    required this.onReorder,
   });
-
-  static const _daysShort = RoutineScreen._daysShort;
-  static const _daysLong = RoutineScreen._daysLong;
 
   @override
   Widget build(BuildContext context) {
-    final accent = kSubjectAccent.withValues(alpha: 0.3);
-
-    final columnWidths = <int, TableColumnWidth>{
-      0: const FixedColumnWidth(78),
-      for (var i = 1; i <= cols; i++) i: const FixedColumnWidth(120),
-    };
-
-    final table = Table(
-      border: TableBorder.all(color: accent, width: 1.2),
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      columnWidths: columnWidths,
+    return Column(
       children: [
-        TableRow(
-          children: [
-            _headCell('DAY'),
-            for (var i = 1; i <= cols; i++) _headCell('$i'),
-          ],
-        ),
         for (var w = 1; w <= 7; w++)
-          TableRow(
-            children: [
-              _dayCell(context, w),
-              for (var i = 0; i < cols; i++)
-                _classCell(
-                  context,
-                  i < byDay[w]!.length ? byDay[w]![i] : null,
-                ),
-            ],
+          _DayRow(
+            weekday: w,
+            label: RoutineScreen._daysShort[w - 1],
+            classes: byDay[w] ?? const [],
+            teacherById: teacherById,
+            onCellTap: onCellTap,
+            onDayAdd: () => onDayAdd(w),
+            onReorder: (o, n) => onReorder(w, o, n),
           ),
       ],
     );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent, width: 1.2),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: table,
-      ),
-    );
   }
+}
 
-  Widget _headCell(String text) {
-    return Builder(
-      builder: (context) {
-        final cs = Theme.of(context).colorScheme;
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          alignment: Alignment.center,
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.8,
-              color: kSubjectAccent.withValues(
-                  alpha: cs.brightness == Brightness.dark ? 0.95 : 0.85),
-            ),
-          ),
-        );
-      },
-    );
-  }
+class _DayRow extends StatelessWidget {
+  final int weekday;
+  final String label;
+  final List<ClassItem> classes;
+  final Map<String, String> teacherById;
+  final void Function(ClassItem) onCellTap;
+  final VoidCallback onDayAdd;
+  final void Function(int oldIndex, int newIndex) onReorder;
 
-  Widget _dayCell(BuildContext context, int weekday) {
-    final cs = Theme.of(context).colorScheme;
+  const _DayRow({
+    required this.weekday,
+    required this.label,
+    required this.classes,
+    required this.teacherById,
+    required this.onCellTap,
+    required this.onDayAdd,
+    required this.onReorder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final isWeekend = weekday >= 6;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(8, 6, 2, 6),
+      decoration: BoxDecoration(
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.outline, width: 2),
+      ),
+      child: Row(
         children: [
-          Text(
-            _daysShort[weekday - 1],
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: isWeekend
-                  ? kSubjectAccent
-                  : cs.onSurface.withValues(alpha: 0.92),
+          SizedBox(
+            width: 52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label.toUpperCase(),
+                  style: AppText.display(
+                    20,
+                    color: isWeekend ? AppColors.yellow : AppColors.cream,
+                  ),
+                ),
+                Text(
+                  '${classes.length} cls',
+                  style: AppText.body(11, color: AppColors.secondary),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 1),
-          Text(
-            _daysLong[weekday - 1],
-            style: TextStyle(
-              fontSize: 9.5,
-              color: cs.onSurface.withValues(alpha: 0.55),
+          Container(width: 1.5, height: 44, color: AppColors.hairline),
+          const SizedBox(width: 6),
+          Expanded(
+            child: SizedBox(
+              height: 64,
+              child: classes.isEmpty
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'No classes',
+                        style: AppText.body(12, color: AppColors.secondary),
+                      ),
+                    )
+                  : ReorderableListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      buildDefaultDragHandles: false,
+                      padding: EdgeInsets.zero,
+                      itemCount: classes.length,
+                      onReorderItem: onReorder,
+                      proxyDecorator: (child, index, animation) {
+                        return AnimatedBuilder(
+                          animation: animation,
+                          builder: (context, child) {
+                            final t =
+                                Curves.easeOut.transform(animation.value);
+                            return Transform.rotate(
+                              angle: .04 * t,
+                              child: Transform.scale(
+                                scale: 1 + .05 * t,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: child,
+                                ),
+                              ),
+                            );
+                          },
+                          child: child,
+                        );
+                      },
+                      itemBuilder: (context, i) {
+                        final c = classes[i];
+                        return ReorderableDelayedDragStartListener(
+                          key: ValueKey('${weekday}_${c.id}'),
+                          index: i,
+                          child: _RoutineClassChip(
+                            item: c,
+                            position: i + 1,
+                            teacher: (teacherById[c.id] ?? '').trim(),
+                            onTap: () => onCellTap(c),
+                          ),
+                        );
+                      },
+                    ),
             ),
+          ),
+          StickerIconButton(
+            icon: Icons.add_rounded,
+            tone: StickerTone.lime,
+            tooltip: 'Add class on ${RoutineScreen._daysLong[weekday - 1]}',
+            onTap: onDayAdd,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _classCell(BuildContext context, ClassItem? c) {
-    final cs = Theme.of(context).colorScheme;
-    if (c == null) {
-      return Container(
-        height: 64,
-        alignment: Alignment.center,
-        child: Text(
-          '—',
-          style: TextStyle(
-            fontSize: 14,
-            color: cs.onSurface.withValues(alpha: 0.25),
+class _RoutineClassChip extends StatelessWidget {
+  final ClassItem item;
+  final int position;
+  final String teacher;
+  final VoidCallback onTap;
+
+  const _RoutineClassChip({
+    required this.item,
+    required this.position,
+    required this.teacher,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 112,
+      margin: const EdgeInsets.only(right: 6),
+      decoration: BoxDecoration(
+        color: AppColors.cream,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.outline, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.outline,
+            offset: Offset(0, 2),
+            blurRadius: 0,
           ),
-        ),
-      );
-    }
-    final teacher = (teacherById[c.id] ?? '').trim();
-    return InkWell(
-      onTap: () => onCellTap(c),
-      child: Container(
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              c.subject,
-              textAlign: TextAlign.center,
-              maxLines: teacher.isEmpty ? 2 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: cs.onSurface.withValues(alpha: 0.92),
-                height: 1.15,
-              ),
-            ),
-            if (teacher.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                teacher,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: cs.onSurface.withValues(alpha: 0.55),
-                  height: 1.1,
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 5, 6, 5),
+            child: LayoutBuilder(
+              builder: (context, constraints) => FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: constraints.maxWidth,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 16,
+                            height: 16,
+                            alignment: Alignment.center,
+                            decoration: const BoxDecoration(
+                              color: AppColors.ink,
+                              shape: BoxShape.circle,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '$position',
+                                style: AppText.body(
+                                  11,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.lime,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.drag_indicator_rounded,
+                            size: 12,
+                            color: AppColors.ink.withValues(alpha: .4),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.subject,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.body(
+                          12,
+                          weight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      if (teacher.isNotEmpty)
+                        Text(
+                          teacher,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body(
+                            11,
+                            color: AppColors.ink.withValues(alpha: .6),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -406,42 +507,26 @@ class _RoutineTable extends StatelessWidget {
 }
 
 class _EmptyRoutine extends StatelessWidget {
-  const _EmptyRoutine();
+  final VoidCallback onAdd;
+  const _EmptyRoutine({required this.onAdd});
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final accent = kSubjectAccent.withValues(alpha: 0.3);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent, width: 1.2),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.calendar_view_week_outlined,
-            size: 52,
-            color: kSubjectAccent.withValues(alpha: 0.7),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'No classes yet',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Tap "Add class" to build your weekly routine.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: cs.onSurface.withValues(alpha: 0.65),
-            ),
-          ),
-        ],
-      ),
+    return Column(
+      children: [
+        const StickerEmpty(
+          icon: Icons.calendar_view_week_rounded,
+          title: 'No classes yet',
+          message: 'Build your weekly routine in a few taps.',
+        ),
+        StickerButton(
+          label: 'ADD FIRST CLASS',
+          icon: Icons.add_rounded,
+          tone: StickerTone.lime,
+          expanded: true,
+          onTap: onAdd,
+        ),
+      ],
     );
   }
 }
@@ -453,46 +538,12 @@ class _ExportPdfButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final accent = kSubjectAccent.withValues(alpha: 0.3);
-    final disabled = !enabled;
-    return Opacity(
-      opacity: disabled ? 0.5 : 1,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: disabled ? null : onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accent, width: 1.2),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.picture_as_pdf_outlined,
-                  color: kSubjectAccent,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Export routine as PDF',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: cs.onSurface.withValues(alpha: 0.9),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return StickerButton(
+      label: 'EXPORT ROUTINE PDF',
+      icon: Icons.picture_as_pdf_rounded,
+      tone: StickerTone.cream,
+      expanded: true,
+      onTap: enabled ? onTap : null,
     );
   }
 }
@@ -505,90 +556,34 @@ class _CellActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1626) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: cs.onSurface.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: kSubjectAccent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: kSubjectAccent.withValues(alpha: 0.45)),
-                    ),
-                    child: const Icon(Icons.menu_book_rounded,
-                        color: kSubjectAccent, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.subject,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 17),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          RoutineScreen._daysLong[item.weekday - 1],
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: cs.onSurface.withValues(alpha: 0.65),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _ActionTile(
-                icon: Icons.edit_rounded,
-                label: 'Edit',
-                description: 'Change the subject or day.',
-                color: cs.primary,
-                onTap: () => Navigator.pop(context, _CellAction.edit),
-              ),
-              const SizedBox(height: 8),
-              _ActionTile(
-                icon: Icons.delete_outline_rounded,
-                label: 'Delete',
-                description:
-                    'Remove this class and clear its attendance records.',
-                color: const Color(0xFFEF476F),
-                onTap: () => Navigator.pop(context, _CellAction.delete),
-              ),
-            ],
+    return StickerSheet(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetHandle(),
+          SheetHeader(
+            title: item.subject,
+            subtitle: RoutineScreen._daysLong[item.weekday - 1],
+            icon: Icons.menu_book_rounded,
+            tone: StickerTone.lime,
           ),
-        ),
+          const SizedBox(height: 12),
+          _ActionTile(
+            icon: Icons.edit_rounded,
+            label: 'Edit',
+            description: 'Change the subject or day.',
+            color: AppColors.lime,
+            onTap: () => Navigator.pop(context, _CellAction.edit),
+          ),
+          _ActionTile(
+            icon: Icons.delete_rounded,
+            label: 'Delete',
+            description: 'Remove this class and its attendance records.',
+            color: AppColors.orange,
+            onTap: () => Navigator.pop(context, _CellAction.delete),
+          ),
+        ],
       ),
     );
   }
@@ -610,54 +605,12 @@ class _ActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                          color: color,
-                        )),
-                    const SizedBox(height: 2),
-                    Text(description,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.65),
-                        )),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded,
-                  color: color.withValues(alpha: 0.7)),
-            ],
-          ),
-        ),
-      ),
+    return StickerActionTile(
+      icon: icon,
+      label: label,
+      description: description,
+      accent: color,
+      onTap: onTap,
     );
   }
 }
@@ -665,7 +618,12 @@ class _ActionTile extends StatelessWidget {
 class _ClassEditor extends StatefulWidget {
   final ClassItem? initial;
   final int defaultWeekday;
-  const _ClassEditor({this.initial, required this.defaultWeekday});
+  final bool lockWeekday;
+  const _ClassEditor({
+    this.initial,
+    required this.defaultWeekday,
+    this.lockWeekday = false,
+  });
 
   @override
   State<_ClassEditor> createState() => _ClassEditorState();
@@ -722,7 +680,6 @@ class _ClassEditorState extends State<_ClassEditor> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
     final subjects = [...state.subjects];
     // Ensure currently-selected subjects appear even if removed from list.
@@ -739,126 +696,122 @@ class _ClassEditorState extends State<_ClassEditor> {
       }
     }
 
-    final accent = kSubjectAccent;
-
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
       child: Container(
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1626) : Colors.white,
-          borderRadius:
-              const BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 24,
-              offset: const Offset(0, -6),
-            ),
-          ],
+        decoration: const BoxDecoration(
+          color: AppColors.panel,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          border: Border(top: BorderSide(color: AppColors.outline, width: 2)),
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: cs.onSurface.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              const SheetHandle(),
               Row(
                 children: [
                   Container(
-                    width: 48,
-                    height: 48,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [accent, accent.withValues(alpha: 0.6)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      boxShadow: [
-                        BoxShadow(
-                          color: accent.withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      color: AppColors.lime,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: AppColors.outline, width: 2),
                     ),
                     child: Icon(
-                      _isEdit
-                          ? Icons.edit_rounded
-                          : Icons.add_circle_outline_rounded,
-                      color: Colors.white,
-                      size: 24,
+                      _isEdit ? Icons.edit_rounded : Icons.add_rounded,
+                      color: AppColors.ink,
+                      size: 18,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _isEdit ? 'Edit class' : 'Add classes',
-                          style: const TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w800),
+                          (_isEdit ? 'Edit class' : 'Add classes')
+                              .toUpperCase(),
+                          style: AppText.display(22),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _isMulti
-                              ? 'Tap subjects in the order they happen on the day.'
+                              ? 'Tap subjects in the order they happen.'
                               : 'Change the subject or day.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color:
-                                cs.onSurface.withValues(alpha: 0.65),
-                          ),
+                          style: AppText.body(12,
+                              color: AppColors.secondary),
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
+              if (widget.lockWeekday)
+                Row(
+                  children: [
+                    StickerPill(
+                      label:
+                          RoutineScreen._daysLong[_weekday - 1].toUpperCase(),
+                      tone: StickerTone.yellow,
+                      icon: Icons.event_rounded,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Pick subjects in the order they happen.',
+                        style: AppText.body(11,
+                            color: AppColors.secondary),
+                      ),
+                    ),
+                  ],
+                )
+              else ...[
+                Text(
+                  'DAY',
+                  style: AppText.body(
+                    11,
+                    weight: FontWeight.w800,
+                    letterSpacing: .6,
+                    color: AppColors.secondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: List.generate(7, (i) {
+                    final w = i + 1;
+                    return ChoiceChip(
+                      label: Text(_days[i]),
+                      selected: _weekday == w,
+                      onSelected: (_) => setState(() => _weekday = w),
+                    );
+                  }),
+                ),
+              ],
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Text(
-                    _isMulti ? 'Subjects' : 'Subject',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      color: cs.onSurface.withValues(alpha: 0.55),
+                    (_isMulti ? 'Subjects' : 'Subject').toUpperCase(),
+                    style: AppText.body(
+                      11,
+                      weight: FontWeight.w800,
+                      letterSpacing: .6,
+                      color: AppColors.secondary,
                     ),
                   ),
                   if (_isMulti && _selected.isNotEmpty) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                            color: accent.withValues(alpha: 0.4)),
-                      ),
-                      child: Text(
-                        '${_selected.length} picked',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: accent,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
+                    StickerPill(
+                      label: '${_selected.length} PICKED',
+                      tone: StickerTone.yellow,
                     ),
                   ],
                 ],
@@ -873,7 +826,7 @@ class _ClassEditorState extends State<_ClassEditor> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.info_outline, size: 18, color: cs.primary),
+                      Icon(Icons.info_rounded, size: 18, color: cs.primary),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
@@ -911,28 +864,6 @@ class _ClassEditorState extends State<_ClassEditor> {
                     ),
                   ],
                 ),
-              const SizedBox(height: 18),
-              Text(
-                'Day',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
-                  color: cs.onSurface.withValues(alpha: 0.55),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                children: List.generate(7, (i) {
-                  final w = i + 1;
-                  return ChoiceChip(
-                    label: Text(_days[i]),
-                    selected: _weekday == w,
-                    onSelected: (_) => setState(() => _weekday = w),
-                  );
-                }),
-              ),
               if (_error != null) ...[
                 const SizedBox(height: 14),
                 Text(
@@ -944,40 +875,30 @@ class _ClassEditorState extends State<_ClassEditor> {
                   ),
                 ),
               ],
-              const SizedBox(height: 22),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(null),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: const Text('Cancel'),
+                    child: StickerButton(
+                      label: 'CANCEL',
+                      tone: StickerTone.cream,
+                      expanded: true,
+                      onTap: () => Navigator.of(context).pop(null),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     flex: 2,
-                    child: FilledButton.icon(
-                      onPressed: _save,
-                      icon: const Icon(Icons.check_rounded),
-                      label: Text(_isEdit
-                          ? 'Save changes'
+                    child: StickerButton(
+                      label: _isEdit
+                          ? 'SAVE CHANGES'
                           : (_selected.length <= 1
-                              ? 'Add class'
-                              : 'Add ${_selected.length} classes')),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accent,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
+                              ? 'ADD CLASS'
+                              : 'ADD ${_selected.length} CLASSES'),
+                      icon: Icons.check_rounded,
+                      tone: StickerTone.lime,
+                      expanded: true,
+                      onTap: _save,
                     ),
                   ),
                 ],
@@ -1049,29 +970,25 @@ class _SubjectPickChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final selected = orderNumber != null;
-    final accent = kSubjectAccent;
-    final borderColor = selected
-        ? accent.withValues(alpha: 0.7)
-        : cs.outline.withValues(alpha: 0.35);
-    final bg = selected
-        ? accent.withValues(alpha: 0.12)
-        : Colors.transparent;
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: name,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(999),
         onTap: onTap,
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStatePropertyAll(
+          AppColors.lime.withValues(alpha: .14),
+        ),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+          duration: AppMotion.of(context),
+          padding: const EdgeInsets.fromLTRB(5, 5, 11, 5),
           decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: borderColor, width: 1.4),
+            color: selected ? AppColors.lime : AppColors.ink,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.outline, width: 2),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1082,16 +999,13 @@ class _SubjectPickChip extends StatelessWidget {
                 orderNumber: orderNumber,
                 subjectColor: subjectColor,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 7),
               Text(
                 name,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight:
-                      selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected
-                      ? cs.onSurface
-                      : cs.onSurface.withValues(alpha: 0.85),
+                style: AppText.body(
+                  13,
+                  weight: selected ? FontWeight.w800 : FontWeight.w600,
+                  color: selected ? AppColors.ink : AppColors.cream,
                 ),
               ),
             ],
@@ -1121,23 +1035,16 @@ class _Leading extends StatelessWidget {
         width: 22,
         height: 22,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: kSubjectAccent,
+        decoration: const BoxDecoration(
+          color: AppColors.ink,
           shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: kSubjectAccent.withValues(alpha: 0.35),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         child: Text(
           '$orderNumber',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
+          style: AppText.body(
+            12,
+            weight: FontWeight.w800,
+            color: AppColors.lime,
           ),
         ),
       );
@@ -1147,11 +1054,15 @@ class _Leading extends StatelessWidget {
         width: 22,
         height: 22,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: kSubjectAccent,
+        decoration: const BoxDecoration(
+          color: AppColors.ink,
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.check_rounded, color: Colors.white, size: 14),
+        child: const Icon(
+          Icons.check_rounded,
+          color: AppColors.lime,
+          size: 14,
+        ),
       );
     }
     return Container(
@@ -1161,8 +1072,8 @@ class _Leading extends StatelessWidget {
       child: Container(
         width: 12,
         height: 12,
-        decoration: BoxDecoration(
-          color: subjectColor,
+        decoration: const BoxDecoration(
+          color: AppColors.lime,
           shape: BoxShape.circle,
         ),
       ),

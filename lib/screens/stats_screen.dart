@@ -1,11 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../app_state.dart';
-import '../widgets/add_subject_sheet.dart';
-import '../widgets/app_bar_percent.dart';
 
-class StatsScreen extends StatelessWidget {
+import '../app_state.dart';
+import '../theme.dart';
+import '../widgets/add_subject_sheet.dart';
+import '../widgets/attendance_summary.dart';
+import '../widgets/sticker.dart';
+
+class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
+
+  @override
+  State<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends State<StatsScreen> {
+  final _searchCtl = TextEditingController();
+  String _query = '';
+  bool _grid = false;
+
+  @override
+  void dispose() {
+    _searchCtl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -14,139 +32,150 @@ class StatsScreen extends StatelessWidget {
     final savedSubjects = state.subjects;
     final overall = state.overallPercent();
     final (oPresent, oTotal) = state.overallStats();
-    final belowTarget = overall < state.threshold;
 
-    // Merge: every saved subject + every subject derived from routine/extras
-    // that isn't yet saved.
+    // Merge saved subjects with routine/extras-derived ones not yet saved.
     final displayed = <String>[
       ...savedSubjects.map((s) => s.name),
       ...routineSubjects.where((s) => !savedSubjects
           .any((x) => x.name.toLowerCase() == s.toLowerCase())),
     ];
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? displayed
+        : displayed.where((s) => s.toLowerCase().contains(q)).toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Statistics'),
-        actions: const [
-          AppBarPercent(),
-          SizedBox(width: 4),
-        ],
-      ),
-      // Lift the FAB above the floating bottom nav-bar.
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 78),
-        child: FloatingActionButton.extended(
-          onPressed: () => _addSubjectDialog(context),
-          icon: const Icon(Icons.add),
-          label: const Text('Add subject'),
-        ),
+    return StickerScaffold(
+      topAction: StickerIconButton(
+        icon: Icons.add_rounded,
+        tone: StickerTone.lime,
+        tooltip: 'Add subject',
+        onTap: () => _addSubjectDialog(context),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 160),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 110),
         children: [
-          _OverallCard(
-            percent: overall,
-            present: oPresent,
-            total: oTotal,
-            threshold: state.threshold,
-            belowTarget: belowTarget,
-            safeBunk: state.safeBunkCount(),
-            toReach: state.classesToReachThreshold(),
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              children: [
-                const Text('Subjects',
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800, fontSize: 15)),
-                const SizedBox(width: 8),
-                Text('${displayed.length} total',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.6))),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (displayed.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Center(
+          Row(
+            children: [
+              Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.bookmark_add_outlined,
-                        size: 48,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.7)),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'No subjects yet',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 14),
-                    ),
-                    const SizedBox(height: 4),
+                    Text('STATS', style: AppText.screenTitle),
+                    const SizedBox(height: 2),
                     Text(
-                      'Tap the "+ Add subject" button below.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.6),
-                      ),
+                      'Attendance by subject',
+                      style:
+                          AppText.body(12.5, color: AppColors.secondary),
                     ),
                   ],
                 ),
               ),
+              StickerPill(
+                label: '${displayed.length} SUBJECTS',
+                tone: StickerTone.yellow,
+                icon: Icons.menu_book_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          StickerSearchField(
+            controller: _searchCtl,
+            hint: 'Search subjects',
+            onChanged: (v) => setState(() => _query = v),
+            trailing: _ViewToggle(
+              grid: _grid,
+              onChanged: (g) => setState(() => _grid = g),
+            ),
+          ),
+          const SizedBox(height: 12),
+          AttendanceSummaryCard(
+            percent: overall,
+            present: oPresent,
+            total: oTotal,
+            threshold: state.threshold,
+            safeBunk: state.safeBunkCount(),
+            toReach: state.classesToReachThreshold(),
+            showFraction: true,
+          ),
+          const SizedBox(height: 6),
+          SectionHeading(
+            'Subjects',
+            icon: Icons.menu_book_rounded,
+            trailing: Text(
+              '${filtered.length}',
+              style: AppText.body(12,
+                  weight: FontWeight.w700, color: AppColors.secondary),
+            ),
+          ),
+          if (filtered.isEmpty)
+            StickerEmpty(
+              icon: q.isEmpty
+                  ? Icons.bookmark_add_rounded
+                  : Icons.search_off_rounded,
+              title: q.isEmpty ? 'No subjects' : 'No matches',
+              message: q.isEmpty
+                  ? 'Tap + to add a subject.'
+                  : 'Nothing matches "$_query".',
+            )
+          else if (_grid)
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: filtered.length,
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                mainAxisExtent: 194,
+              ),
+              itemBuilder: (_, i) {
+                final s = filtered[i];
+                return _SubjectGridCard(
+                  subject: s,
+                  accent: _accentFor(state, s),
+                  percent: state.subjectPercent(s),
+                  present: state.statsForSubject(s).$1,
+                  total: state.statsForSubject(s).$2,
+                  threshold: state.effectiveThreshold(s),
+                  onTap: () => _openSubjectActions(context, state, s),
+                );
+              },
             )
           else
-            ...displayed.map((s) {
-              final pct = state.subjectPercent(s);
-              final (p, t) = state.statsForSubject(s);
-              final subj = state.findSubject(s);
-              final color = subj?.color ?? state.colorForSubject(s);
-              final effThreshold = state.effectiveThreshold(s);
-              final hasCustom = subj?.customThreshold != null;
-              final safeSkip = t == 0 ? 0 : state.safeBunkForSubject(s);
-              final attendMore =
-                  t == 0 ? 0 : state.classesToReachThresholdForSubject(s);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _SubjectCard(
+            ...filtered.map(
+              (s) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _SubjectRow(
                   subject: s,
-                  teacher: subj?.teacher ?? '',
-                  accent: color,
-                  percent: pct,
-                  present: p,
-                  total: t,
-                  threshold: effThreshold,
-                  isCustomThreshold: hasCustom,
-                  safeSkip: safeSkip,
-                  attendMore: attendMore,
+                  accent: _accentFor(state, s),
+                  percent: state.subjectPercent(s),
+                  present: state.statsForSubject(s).$1,
+                  total: state.statsForSubject(s).$2,
+                  threshold: state.effectiveThreshold(s),
                   onTap: () => _openSubjectActions(context, state, s),
                 ),
-              );
-            }),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  Color _accentFor(AppState state, String subject) {
+    final (_, total) = state.statsForSubject(subject);
+    if (total == 0) return AppColors.yellow;
+    return state.subjectPercent(subject) >= state.effectiveThreshold(subject)
+        ? AppColors.lime
+        : AppColors.orange;
   }
 
   Future<void> _addSubjectDialog(BuildContext context) async {
     final added = await showAddSubjectSheet(context);
     if (added == null || !context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text('Added "$added"'),
-      ),
+      SnackBar(content: Text('Added "$added"')),
     );
   }
 
@@ -173,24 +202,17 @@ class StatsScreen extends StatelessWidget {
       BuildContext context, AppState state, String subject) async {
     final existing = state.findSubject(subject);
     if (existing == null) {
-      // Not in saved subjects yet — add it. Treat the action as "create".
       final added = await showAddSubjectSheet(context);
       if (added == null || !context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Added "$added"'),
-        ),
+        SnackBar(content: Text('Added "$added"')),
       );
       return;
     }
     final saved = await showAddSubjectSheet(context, edit: existing);
     if (saved == null || !context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text('Updated "$saved"'),
-      ),
+      SnackBar(content: Text('Updated "$saved"')),
     );
   }
 
@@ -209,8 +231,9 @@ class StatsScreen extends StatelessWidget {
             : 'Remove "$name" from your subject list?'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Remove'),
@@ -222,12 +245,74 @@ class StatsScreen extends StatelessWidget {
       await state.deleteSubject(name);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text('Removed "$name"'),
-        ),
+        SnackBar(content: Text('Removed "$name"')),
       );
     }
+  }
+}
+
+/// Small grid/list segmented toggle used as the search field trailing.
+class _ViewToggle extends StatelessWidget {
+  final bool grid;
+  final ValueChanged<bool> onChanged;
+  const _ViewToggle({required this.grid, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _ToggleIcon(
+          icon: Icons.grid_view_rounded,
+          active: grid,
+          onTap: () => onChanged(true),
+        ),
+        const SizedBox(width: 4),
+        _ToggleIcon(
+          icon: Icons.view_list_rounded,
+          active: !grid,
+          onTap: () => onChanged(false),
+        ),
+      ],
+    );
+  }
+}
+
+class _ToggleIcon extends StatelessWidget {
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+  const _ToggleIcon({
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: active,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: active ? AppColors.lime : Colors.transparent,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            size: 14,
+            color: active ? AppColors.ink : AppColors.secondary,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -239,306 +324,31 @@ class _SubjectActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1626) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: cs.onSurface.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(Icons.menu_book_rounded,
-                        color: cs.primary, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          subject,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 17),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Choose what to do.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: cs.onSurface.withValues(alpha: 0.65),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _ActionTile(
-                icon: Icons.edit_rounded,
-                label: 'Edit',
-                description: 'Change the name, color or teacher.',
-                color: cs.primary,
-                onTap: () => Navigator.pop(context, _SubjectAction.rename),
-              ),
-              const SizedBox(height: 8),
-              _ActionTile(
-                icon: Icons.delete_outline_rounded,
-                label: 'Delete',
-                description: 'Remove this subject from the saved list.',
-                color: const Color(0xFFEF476F),
-                onTap: () => Navigator.pop(context, _SubjectAction.delete),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String description;
-  final Color color;
-  final VoidCallback onTap;
-  const _ActionTile({
-    required this.icon,
-    required this.label,
-    required this.description,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: color.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                          color: color,
-                        )),
-                    const SizedBox(height: 2),
-                    Text(description,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.65),
-                        )),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded,
-                  color: color.withValues(alpha: 0.7)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OverallCard extends StatelessWidget {
-  final double percent;
-  final int present;
-  final int total;
-  final double threshold;
-  final bool belowTarget;
-  final int safeBunk;
-  final int toReach;
-
-  const _OverallCard({
-    required this.percent,
-    required this.present,
-    required this.total,
-    required this.threshold,
-    required this.belowTarget,
-    required this.safeBunk,
-    required this.toReach,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final color = belowTarget
-        ? const Color(0xFFEF476F)
-        : const Color(0xFF06D6A0);
-    return Card(
-      color: cs.primaryContainer.withValues(alpha: 0.45),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _RingPercent(value: percent, color: color),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Overall attendance',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 4),
-                      Text(
-                        total == 0
-                            ? 'No marked classes yet'
-                            : '$present of $total classes attended',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color:
-                                cs.onSurface.withValues(alpha: 0.7)),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Target ${threshold.toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: belowTarget
-                    ? const Color(0xFFEF476F).withValues(alpha: 0.10)
-                    : const Color(0xFF06D6A0).withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    belowTarget
-                        ? Icons.warning_amber_rounded
-                        : Icons.thumb_up_alt_outlined,
-                    color: color,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      belowTarget
-                          ? toReach > 0 && toReach <= 9999
-                              ? 'Attend $toReach more class${toReach == 1 ? "" : "es"} in a row to reach ${threshold.toStringAsFixed(0)}%.'
-                              : 'Below target.'
-                          : safeBunk > 0
-                              ? 'Safe to skip up to $safeBunk more class${safeBunk == 1 ? "" : "es"} and stay at ${threshold.toStringAsFixed(0)}%.'
-                              : 'Right at the target — skipping the next class would drop you below ${threshold.toStringAsFixed(0)}%.',
-                      style: const TextStyle(
-                          fontSize: 12.5, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RingPercent extends StatelessWidget {
-  final double value;
-  final Color color;
-  const _RingPercent({required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 64,
-      height: 64,
-      child: Stack(
-        alignment: Alignment.center,
+    return StickerSheet(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: CircularProgressIndicator(
-              value: (value / 100).clamp(0.0, 1.0),
-              strokeWidth: 7,
-              backgroundColor: color.withValues(alpha: 0.15),
-              valueColor: AlwaysStoppedAnimation(color),
-            ),
+          const SheetHandle(),
+          SheetHeader(
+            title: subject,
+            subtitle: 'Choose what to do.',
+            icon: Icons.menu_book_rounded,
           ),
-          Text(
-            '${value.toStringAsFixed(0)}%',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 14,
-              color: color,
-            ),
+          const SizedBox(height: 12),
+          StickerActionTile(
+            icon: Icons.edit_rounded,
+            label: 'Edit',
+            description: 'Change the name, color or teacher.',
+            accent: AppColors.lime,
+            onTap: () => Navigator.pop(context, _SubjectAction.rename),
+          ),
+          StickerActionTile(
+            icon: Icons.delete_rounded,
+            label: 'Delete',
+            description: 'Remove this subject from the saved list.',
+            accent: AppColors.orange,
+            onTap: () => Navigator.pop(context, _SubjectAction.delete),
           ),
         ],
       ),
@@ -546,203 +356,121 @@ class _RingPercent extends StatelessWidget {
   }
 }
 
-class _SubjectCard extends StatelessWidget {
+// ---------------------------------------------------------------------------
+// Overall card
+// ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Subject cards
+// ---------------------------------------------------------------------------
+
+class _SubjectGridCard extends StatelessWidget {
   final String subject;
-  final String teacher;
   final Color accent;
   final double percent;
   final int present;
   final int total;
   final double threshold;
-  final bool isCustomThreshold;
-  final int safeSkip;
-  final int attendMore;
   final VoidCallback onTap;
-  const _SubjectCard({
+
+  const _SubjectGridCard({
     required this.subject,
-    required this.teacher,
     required this.accent,
     required this.percent,
     required this.present,
     required this.total,
     required this.threshold,
-    required this.isCustomThreshold,
-    required this.safeSkip,
-    required this.attendMore,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final unmarked = total == 0;
-    final below = !unmarked && percent < threshold;
-    final neutral = cs.onSurface.withValues(alpha: 0.55);
-    final statusColor = unmarked
-        ? neutral
-        : below
-            ? const Color(0xFFEF476F)
-            : const Color(0xFF06D6A0);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-                color: accent.withValues(alpha: 0.3), width: 1.5),
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                          color: accent.withValues(alpha: 0.3), width: 1.2),
+    final fg = accent == AppColors.orange ? AppColors.cream : AppColors.ink;
+    return Semantics(
+      button: true,
+      label: subject,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.panel,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.outline, width: 2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: Container(
+                    color: accent,
+                    padding: const EdgeInsets.all(8),
+                    child: Stack(
+                      children: [
+                        Align(
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.auto_stories_rounded,
+                            size: 32,
+                            color: fg,
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.topLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.panel,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                  color: AppColors.outline, width: 1.5),
+                            ),
+                            child: Text(
+                              total == 0
+                                  ? '--'
+                                  : '${percent.toStringAsFixed(0)}%',
+                              style: AppText.body(11,
+                                  weight: FontWeight.w800,
+                                  color: AppColors.cream),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Icon(Icons.menu_book_rounded,
-                        size: 18, color: accent),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           subject,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 15),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: AppText.body(13, weight: FontWeight.w700),
                         ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            if (teacher.isNotEmpty) ...[
-                              Icon(Icons.person_outline,
-                                  size: 12,
-                                  color: cs.onSurface
-                                      .withValues(alpha: 0.55)),
-                              const SizedBox(width: 3),
-                              Flexible(
-                                child: Text(
-                                  teacher,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: cs.onSurface
-                                        .withValues(alpha: 0.65),
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '·',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: cs.onSurface
-                                      .withValues(alpha: 0.45),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Text(
-                              total == 0
-                                  ? 'No marks yet'
-                                  : '$present / $total counted',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color:
-                                    cs.onSurface.withValues(alpha: 0.65),
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: 1),
+                        Text(
+                          total == 0
+                              ? 'No marks · target ${threshold.toStringAsFixed(0)}%'
+                              : '$present/$total · target ${threshold.toStringAsFixed(0)}%',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body(11,
+                              color: AppColors.secondary),
                         ),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: statusColor.withValues(alpha: 0.5)),
-                    ),
-                    child: Text(
-                      unmarked ? '—' : '${percent.toStringAsFixed(1)}%',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: statusColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: unmarked ? 0.0 : (percent / 100).clamp(0.0, 1.0),
-                  minHeight: 8,
-                  backgroundColor: accent.withValues(alpha: 0.14),
-                  valueColor: AlwaysStoppedAnimation(accent),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  _Tag(
-                    icon: isCustomThreshold
-                        ? Icons.flag_rounded
-                        : Icons.flag_outlined,
-                    text: 'Target ${threshold.toStringAsFixed(0)}%'
-                        '${isCustomThreshold ? " (custom)" : ""}',
-                    color: isCustomThreshold
-                        ? accent
-                        : cs.onSurface.withValues(alpha: 0.55),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: _Tag(
-                      icon: unmarked
-                          ? Icons.hourglass_empty_rounded
-                          : below
-                              ? Icons.trending_up_rounded
-                              : Icons.shield_outlined,
-                      text: unmarked
-                          ? 'Not counted yet'
-                          : below
-                              ? (attendMore > 0 && attendMore <= 9999
-                                  ? 'Attend $attendMore more'
-                                  : 'Below target')
-                              : (safeSkip > 0
-                                  ? 'Safe to skip $safeSkip'
-                                  : 'Right at target'),
-                      color: statusColor,
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.more_horiz_rounded,
-                    size: 18,
-                    color: cs.onSurface.withValues(alpha: 0.45),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -750,34 +478,107 @@ class _SubjectCard extends StatelessWidget {
   }
 }
 
-class _Tag extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  final Color color;
-  const _Tag({required this.icon, required this.text, required this.color});
+class _SubjectRow extends StatelessWidget {
+  final String subject;
+  final Color accent;
+  final double percent;
+  final int present;
+  final int total;
+  final double threshold;
+  final VoidCallback onTap;
+
+  const _SubjectRow({
+    required this.subject,
+    required this.accent,
+    required this.percent,
+    required this.present,
+    required this.total,
+    required this.threshold,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: color,
+    final fg = accent == AppColors.orange ? AppColors.cream : AppColors.ink;
+    return Semantics(
+      button: true,
+      label: subject,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.panel,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.outline, width: 2),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(10),
+                      border:
+                          Border.all(color: AppColors.outline, width: 2),
+                    ),
+                    child: Icon(
+                      Icons.auto_stories_rounded,
+                      size: 20,
+                      color: fg,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          subject,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body(13, weight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          total == 0
+                              ? 'No marks · target ${threshold.toStringAsFixed(0)}%'
+                              : '$present/$total · target ${threshold.toStringAsFixed(0)}%',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body(11,
+                              color: AppColors.secondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  StickerPill(
+                    label:
+                        total == 0 ? '--' : '${percent.toStringAsFixed(0)}%',
+                    tone: total == 0
+                        ? StickerTone.yellow
+                        : percent >= threshold
+                            ? StickerTone.lime
+                            : StickerTone.orange,
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.more_horiz_rounded,
+                    size: 16,
+                    color: AppColors.secondary,
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

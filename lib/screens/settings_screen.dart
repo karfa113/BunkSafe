@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -8,8 +9,8 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
-import '../widgets/app_bar_percent.dart';
-import 'holidays_screen.dart';
+import '../theme.dart';
+import '../widgets/sticker.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -17,19 +18,35 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final cs = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-        actions: const [
-          AppBarPercent(),
-          SizedBox(width: 4),
-        ],
-      ),
+    return StickerScaffold(
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 110),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 110),
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('SETTINGS', style: AppText.screenTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Tune BunkSafe to your term',
+                      style:
+                          AppText.body(12.5, color: AppColors.secondary),
+                    ),
+                  ],
+                ),
+              ),
+              const StickerPill(
+                label: 'v2.0.0',
+                tone: StickerTone.cream,
+                icon: Icons.sell_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           _SectionTitle('Attendance target'),
           Card(
             child: Padding(
@@ -37,41 +54,23 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Text('Minimum %',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 14)),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '${state.threshold.toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: cs.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Minimum %',
+                    style: AppText.body(13, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 4),
-                  _ThresholdSlider(
+                  _NumberInput(
                     value: state.threshold,
+                    min: 50,
+                    max: 100,
+                    suffix: '%',
+                    hint: '75',
                     onChanged: (v) => state.setThreshold(v),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     'When your overall attendance is below this, the app will warn you before marking absent.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.onSurface.withValues(alpha: 0.65),
-                    ),
+                    style: AppText.body(11, color: AppColors.secondary),
                   ),
                 ],
               ),
@@ -85,94 +84,24 @@ class SettingsScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Text('ECA credits',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700, fontSize: 14)),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: cs.primaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '${state.ecaCount}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: cs.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'ECA credits',
+                    style: AppText.body(13, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _EcaStepperButton(
-                        icon: Icons.remove_rounded,
-                        onPressed: state.ecaCount > 0
-                            ? () => state.decrementEca()
-                            : null,
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            '${state.ecaCount} ECA',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ),
-                      ),
-                      _EcaStepperButton(
-                        icon: Icons.add_rounded,
-                        onPressed:
-                            (state.ecaCount < 100 && state.overallPercent() < 100)
-                                ? () => state.incrementEca()
-                                : null,
-                      ),
-                    ],
+                  _NumberInput(
+                    value: state.ecaCount.toDouble(),
+                    min: 0,
+                    max: 100,
+                    suffix: 'credits',
+                    hint: '0',
+                    integer: true,
+                    onChanged: (v) => state.setEcaCount(v.round()),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Each ECA adds one attended class without increasing classes held. Disabled at 100%.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: cs.onSurface.withValues(alpha: 0.65),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          _SectionTitle('Appearance'),
-          Card(
-            child: RadioGroup<ThemeMode>(
-              groupValue: state.themeMode,
-              onChanged: (v) {
-                if (v != null) state.setThemeMode(v);
-              },
-              child: const Column(
-                children: [
-                  RadioListTile<ThemeMode>(
-                    title: Text('System default'),
-                    value: ThemeMode.system,
-                    secondary: Icon(Icons.brightness_auto),
-                  ),
-                  RadioListTile<ThemeMode>(
-                    title: Text('Light'),
-                    value: ThemeMode.light,
-                    secondary: Icon(Icons.light_mode_outlined),
-                  ),
-                  RadioListTile<ThemeMode>(
-                    title: Text('Dark'),
-                    value: ThemeMode.dark,
-                    secondary: Icon(Icons.dark_mode_outlined),
+                    'Each ECA adds one attended class without increasing classes held.',
+                    style: AppText.body(11, color: AppColors.secondary),
                   ),
                 ],
               ),
@@ -184,45 +113,51 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.picture_as_pdf_outlined,
-                      color: Color(0xFF118AB2)),
+                  leading: const Icon(Icons.file_download_rounded,
+                      color: AppColors.lime, size: 20),
+                  title: const Text('Export attendance CSV'),
+                  subtitle: const Text(
+                      'Share your marks as a spreadsheet-ready file.'),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 16),
+                  onTap: () => _exportCsv(context, state),
+                ),
+                const Divider(height: 0),
+                ListTile(
+                  leading: const Icon(Icons.file_upload_rounded,
+                      color: AppColors.yellow, size: 20),
+                  title: const Text('Import attendance CSV'),
+                  subtitle: const Text('Restore marks from a CSV export.'),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 16),
+                  onTap: () => _importCsv(context, state),
+                ),
+                const Divider(height: 0),
+                ListTile(
+                  leading: const Icon(Icons.picture_as_pdf_rounded,
+                      color: AppColors.lime, size: 20),
                   title: const Text('Get attendance report'),
                   subtitle: const Text(
                       'Generate a PDF with overall and per-subject attendance.'),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 16),
                   onTap: () => _exportAttendanceReportPdf(context, state),
                 ),
                 const Divider(height: 0),
                 ListTile(
-                  leading: const Icon(Icons.beach_access_outlined,
-                      color: Color(0xFFD9A116)),
-                  title: const Text('Holidays'),
-                  subtitle: Text(
-                      state.holidays.isEmpty
-                          ? 'Skip semester breaks from stats.'
-                          : '${state.holidays.length} range${state.holidays.length == 1 ? "" : "s"} configured'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const HolidaysScreen(),
-                    ),
-                  ),
-                ),
-                const Divider(height: 0),
-                ListTile(
-                  leading: const Icon(Icons.delete_sweep_outlined,
-                      color: Color(0xFFEF476F)),
+                  leading: const Icon(Icons.delete_sweep_rounded,
+                      color: AppColors.orange, size: 20),
                   title: const Text('Clear all attendance'),
                   subtitle: const Text(
                       'Keeps routine; removes all marked entries.'),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 16),
                   onTap: () => _clearAttendance(context, state),
                 ),
                 const Divider(height: 0),
                 ListTile(
                   leading: const Icon(Icons.restart_alt_rounded,
-                      color: Color(0xFFEF476F)),
+                      color: AppColors.orange, size: 20),
                   title: const Text('Factory reset'),
                   subtitle: const Text(
                       'Erase routine, subjects, marks, and settings.'),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 16),
                   onTap: () => _factoryReset(context, state),
                 ),
               ],
@@ -230,16 +165,94 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _SectionTitle('About'),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('BunkSafe'),
-              subtitle: const Text('v1.3.0\nDeveloped by M. Karfa'),
-              isThreeLine: true,
-              titleAlignment: ListTileTitleAlignment.center,
+          StickerPanel(
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.orange,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.outline, width: 2),
+                  ),
+                  child: Text(
+                    'B',
+                    style: AppText.display(24, color: AppColors.cream),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('BUNKSAFE', style: AppText.display(22)),
+                      const SizedBox(height: 2),
+                      Text(
+                        'v2.0.0 · Developed by M. Karfa',
+                        style: AppText.body(12,
+                            color: AppColors.secondary),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _exportCsv(BuildContext context, AppState state) async {
+    final csv = state.exportAttendanceCsv();
+    if (csv.trim().split('\n').length <= 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nothing to export yet.')),
+      );
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final fname =
+          'attendance_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.csv';
+      final file = File('${dir.path}${Platform.pathSeparator}$fname');
+      await file.writeAsString(csv, flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'text/csv')],
+        subject: 'BunkSafe attendance CSV',
+        text: 'Attendance CSV from BunkSafe.',
+      );
+      messenger.showSnackBar(SnackBar(content: Text('Exported $fname')));
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: csv));
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Could not share the file - CSV copied to clipboard instead.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _importCsv(BuildContext context, AppState state) async {
+    final result = await showModalBottomSheet<(int, int)>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _CsvImportSheet(state: state),
+    );
+    if (result == null || !context.mounted) return;
+    final (applied, skipped) = result;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          skipped == 0
+              ? 'Imported $applied mark${applied == 1 ? "" : "s"}.'
+              : 'Imported $applied · skipped $skipped row${skipped == 1 ? "" : "s"}.',
+        ),
       ),
     );
   }
@@ -634,152 +647,192 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
-          color:
-              Theme.of(context).colorScheme.primary.withValues(alpha: 0.85),
-        ),
-      ),
-    );
+    return SectionHeading(text);
   }
 }
 
-class _EcaStepperButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback? onPressed;
-  const _EcaStepperButton({required this.icon, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final enabled = onPressed != null;
-    final color = enabled
-        ? cs.primary
-        : cs.onSurface.withValues(alpha: 0.3);
-    return Material(
-      color: enabled
-          ? cs.primary.withValues(alpha: 0.12)
-          : cs.onSurface.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onPressed,
-        child: SizedBox(
-          width: 44,
-          height: 40,
-          child: Icon(icon, color: color, size: 22),
-        ),
-      ),
-    );
-  }
-}
-
-class _ThresholdSlider extends StatelessWidget {
+/// Compact numeric input used for the attendance target and ECA credits.
+/// Applies the value on submit or when focus leaves, clamped to [min, max].
+class _NumberInput extends StatefulWidget {
   final double value;
+  final double min;
+  final double max;
+  final String suffix;
+  final String hint;
+  final bool integer;
   final ValueChanged<double> onChanged;
-  const _ThresholdSlider({required this.value, required this.onChanged});
 
-  // Checkpoint percentages users typically care about.
-  static const _checkpoints = <int>[50, 60, 70, 80, 90, 100];
+  const _NumberInput({
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.suffix,
+    required this.hint,
+    required this.onChanged,
+    this.integer = false,
+  });
+
+  @override
+  State<_NumberInput> createState() => _NumberInputState();
+}
+
+class _NumberInputState extends State<_NumberInput> {
+  late final TextEditingController _ctl;
+  late final FocusNode _focus;
+
+  String _fmt(double v) =>
+      widget.integer ? v.round().toString() : v.toStringAsFixed(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _ctl = TextEditingController(text: _fmt(widget.value));
+    _focus = FocusNode()
+      ..addListener(() {
+        if (!_focus.hasFocus) _commit();
+      });
+  }
+
+  @override
+  void didUpdateWidget(covariant _NumberInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus && widget.value != oldWidget.value) {
+      _ctl.text = _fmt(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _commit() {
+    final parsed = double.tryParse(_ctl.text.trim());
+    final clamped =
+        (parsed ?? widget.value).clamp(widget.min, widget.max).toDouble();
+    _ctl.text = _fmt(clamped);
+    if (clamped != widget.value) widget.onChanged(clamped);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 6,
-            activeTrackColor: cs.primary,
-            inactiveTrackColor: cs.primary.withValues(alpha: 0.15),
-            thumbColor: cs.primary,
-            overlayColor: cs.primary.withValues(alpha: 0.18),
-            thumbShape: const RoundSliderThumbShape(
-              enabledThumbRadius: 11,
-              elevation: 3,
-              pressedElevation: 6,
-            ),
-            overlayShape:
-                const RoundSliderOverlayShape(overlayRadius: 22),
-            valueIndicatorColor: cs.primary,
-            valueIndicatorTextStyle: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
-            showValueIndicator: ShowValueIndicator.onDrag,
-          ),
-          child: Slider(
-            value: value.clamp(50.0, 100.0),
-            min: 50,
-            max: 100,
-            // Continuous (no divisions) → smooth, fine-grained dragging.
-            label: '${value.round()}%',
-            onChanged: onChanged,
-          ),
-        ),
-        // Visual checkpoint markers + labels.
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth;
-              return SizedBox(
-                height: 26,
-                child: Stack(
-                  children: _checkpoints.map((cp) {
-                    final t = (cp - 50) / 50.0;
-                    // The Slider track has some horizontal padding. We calculate the left 
-                    // offset so the label stays within bounds and aligns with the track.
-                    final leftPos = 8 + t * (width - 48);
-                    final reached = value >= cp;
-                    return Positioned(
-                      left: leftPos,
-                      top: 0,
-                      width: 32,
-                      child: GestureDetector(
-                        onTap: () => onChanged(cp.toDouble()),
-                        behavior: HitTestBehavior.opaque,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: reached
-                                    ? cs.primary
-                                    : cs.primary.withValues(alpha: 0.25),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '$cp',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: reached
-                                    ? cs.primary
-                                    : cs.onSurface.withValues(alpha: 0.45),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              );
-            },
-          ),
-        ),
+    return TextField(
+      controller: _ctl,
+      focusNode: _focus,
+      keyboardType: const TextInputType.numberWithOptions(decimal: false),
+      textInputAction: TextInputAction.done,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(3),
       ],
+      onSubmitted: (_) => _commit(),
+      style: AppText.body(18, weight: FontWeight.w800),
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        suffixText: widget.suffix,
+        suffixStyle: AppText.body(
+          12,
+          weight: FontWeight.w700,
+          color: AppColors.secondary,
+        ),
+        isDense: true,
+      ),
+    );
+  }
+}
+
+// Attendance target and ECA credits are edited with _NumberInput.
+
+class _CsvImportSheet extends StatefulWidget {
+  final AppState state;
+  const _CsvImportSheet({required this.state});
+
+  @override
+  State<_CsvImportSheet> createState() => _CsvImportSheetState();
+}
+
+class _CsvImportSheetState extends State<_CsvImportSheet> {
+  final _ctl = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || !mounted) return;
+    setState(() => _ctl.text = text);
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final text = _ctl.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _busy = true);
+    final result = await widget.state.importAttendanceCsv(text);
+    if (!mounted) return;
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottom),
+      child: StickerSheet(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SheetHandle(),
+            const SheetHeader(
+              title: 'Import CSV',
+              subtitle: 'Paste the CSV you exported from BunkSafe.',
+              icon: Icons.file_upload_rounded,
+              tone: StickerTone.yellow,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _ctl,
+              minLines: 4,
+              maxLines: 8,
+              keyboardType: TextInputType.multiline,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                height: 1.3,
+              ),
+              decoration: const InputDecoration(
+                hintText: 'date,subject,class_id,status',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton.icon(
+                  onPressed: _paste,
+                  icon: const Icon(Icons.content_paste_rounded, size: 14),
+                  label: const Text('Paste'),
+                ),
+                const Spacer(),
+                StickerButton(
+                  label: _busy ? 'IMPORTING…' : 'IMPORT',
+                  icon: Icons.file_download_rounded,
+                  tone: StickerTone.lime,
+                  onTap: _busy ? null : _submit,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

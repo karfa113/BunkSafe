@@ -3,7 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../models.dart';
-import '../widgets/app_bar_percent.dart';
+import '../theme.dart';
+import '../widgets/sticker.dart';
 import 'today_screen.dart';
 
 class CalendarScreen extends StatefulWidget {
@@ -16,27 +17,69 @@ class CalendarScreen extends StatefulWidget {
 class _CalendarScreenState extends State<CalendarScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
+  bool _selecting = false;
+  final Set<String> _selected = <String>{};
+
+  String _dayKey(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
+
+  bool _isSelected(DateTime d) => _selected.contains(_dayKey(d));
+
+  void _toggleSelection(DateTime d, {bool enter = false}) {
+    setState(() {
+      if (enter) _selecting = true;
+      final key = _dayKey(d);
+      if (!_selected.add(key)) _selected.remove(key);
+    });
+  }
+
+  void _toggleSelecting() {
+    setState(() {
+      _selecting = !_selecting;
+      _selected.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final monthStats = _monthStats(state, _month);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Calendar'),
-        actions: [
-          IconButton(
-            tooltip: 'Bulk-mark a date range',
-            icon: const Icon(Icons.library_add_check_outlined),
-            onPressed: () => _bulkMarkRange(context, state),
-          ),
-          const AppBarPercent(),
-          const SizedBox(width: 4),
-        ],
+    return StickerScaffold(
+      topAction: StickerIconButton(
+        icon: _selecting
+            ? Icons.close_rounded
+            : Icons.library_add_check_rounded,
+        tone: _selecting ? StickerTone.cream : StickerTone.lime,
+        tooltip: _selecting ? 'Cancel selection' : 'Select dates to mark',
+        onTap: _toggleSelecting,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 100),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 110),
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('CALENDAR', style: AppText.screenTitle),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Month at a glance',
+                      style: AppText.body(12.5,
+                          color: AppColors.secondary),
+                    ),
+                  ],
+                ),
+              ),
+              StickerPill(
+                label: '${monthStats.held} HELD',
+                tone: StickerTone.yellow,
+                icon: Icons.event_available_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           _MonthHeader(
             month: _month,
             onPrev: () => setState(() {
@@ -50,10 +93,25 @@ class _CalendarScreenState extends State<CalendarScreen> {
           _MonthGrid(
             month: _month,
             state: state,
-            onPick: (d) => _openDay(d),
+            selecting: _selecting,
+            isSelected: _isSelected,
+            onPick: (d) =>
+                _selecting ? _toggleSelection(d) : _openDay(d),
+            onLongPress: (d) => _toggleSelection(d, enter: true),
           ),
+          if (_selecting) ...[
+            const SizedBox(height: 10),
+            _SelectionBar(
+              count: _selected.length,
+              onClear: () => setState(_selected.clear),
+              onMark: () => _markSelected(context, state),
+            ),
+          ],
           const SizedBox(height: 14),
-          _MonthProgress(stats: monthStats, monthLabel: DateFormat('MMMM y').format(_month)),
+          _MonthProgress(
+            stats: monthStats,
+            monthLabel: DateFormat('MMMM y').format(_month),
+          ),
           const SizedBox(height: 10),
           _DayLegend(),
         ],
@@ -67,55 +125,39 @@ class _CalendarScreenState extends State<CalendarScreen> {
     );
   }
 
-  Future<void> _bulkMarkRange(BuildContext context, AppState state) async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(now.year - 2),
-      lastDate: DateTime(now.year + 2, 12, 31),
-      initialDateRange: DateTimeRange(
-        start: today.subtract(const Duration(days: 6)),
-        end: today,
-      ),
-      helpText: 'Pick a range to bulk-mark',
-      saveText: 'Next',
-    );
-    if (picked == null || !context.mounted) return;
+  Future<void> _markSelected(BuildContext context, AppState state) async {
+    if (_selected.isEmpty) return;
+    final dates = _selected.map((s) => DateTime.parse(s)).toList()..sort();
+    final subtitle = dates.length == 1
+        ? DateFormat('d MMM y').format(dates.first)
+        : '${dates.length} selected days';
     final status = await showModalBottomSheet<AttendanceStatus>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => _BulkStatusSheet(
-        start: picked.start,
-        end: picked.end,
-      ),
+      builder: (_) => _BulkStatusSheet(subtitle: subtitle),
     );
     if (status == null || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    final (days, marks) =
-        await state.bulkSetForRange(picked.start, picked.end, status);
-    if (!context.mounted) return;
+    final (days, marks) = await state.bulkSetForDates(dates, status);
+    if (!mounted) return;
+    setState(() {
+      _selecting = false;
+      _selected.clear();
+    });
     messenger.clearSnackBars();
     if (marks == 0) {
       messenger.showSnackBar(
         const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(milliseconds: 1400),
+          duration: Duration(milliseconds: 1600),
           content: Text(
-              'No routine classes in this range (or every day was a holiday).'),
+              'No routine classes on the selected dates (or they were holidays).'),
         ),
       );
     } else {
       final label = status == AttendanceStatus.none
           ? 'Cleared $marks mark${marks == 1 ? "" : "s"} across $days day${days == 1 ? "" : "s"}'
           : 'Marked $marks class${marks == 1 ? "" : "es"} as ${status.label} across $days day${days == 1 ? "" : "s"}';
-      messenger.showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(milliseconds: 1700),
-          content: Text(label),
-        ),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(label)));
     }
   }
 
@@ -166,62 +208,39 @@ class _MonthHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Row(
-        children: [
-          Material(
-            color: cs.primary.withValues(alpha: 0.10),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPrev,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Icon(Icons.chevron_left_rounded, color: cs.primary),
-              ),
+    return Row(
+      children: [
+        StickerIconButton(
+          icon: Icons.chevron_left_rounded,
+          tone: StickerTone.cream,
+          tooltip: 'Previous month',
+          onTap: onPrev,
+        ),
+        Expanded(
+          child: Center(
+            child: Column(
+              children: [
+                Text(
+                  DateFormat('MMMM').format(month).toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.display(28),
+                ),
+                Text(
+                  DateFormat('y').format(month),
+                  style: AppText.body(12.5, color: AppColors.secondary),
+                ),
+              ],
             ),
           ),
-          Expanded(
-            child: Center(
-              child: Column(
-                children: [
-                  Text(
-                    DateFormat('MMMM').format(month).toUpperCase(),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                      letterSpacing: 1.4,
-                      color: cs.onSurface,
-                    ),
-                  ),
-                  Text(
-                    DateFormat('y').format(month),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurface.withValues(alpha: 0.55),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Material(
-            color: cs.primary.withValues(alpha: 0.10),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onNext,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Icon(Icons.chevron_right_rounded, color: cs.primary),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+        StickerIconButton(
+          icon: Icons.chevron_right_rounded,
+          tone: StickerTone.cream,
+          tooltip: 'Next month',
+          onTap: onNext,
+        ),
+      ],
     );
   }
 }
@@ -229,41 +248,19 @@ class _MonthHeader extends StatelessWidget {
 class _DayLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 14,
-        runSpacing: 6,
-        children: const [
-          _LegendDot(color: Color(0xFF06D6A0), label: 'Present'),
-          _LegendDot(color: Color(0xFFEF476F), label: 'Absent'),
-          _LegendDot(color: Color(0xFFFFD166), label: 'Off'),
-          _LegendDot(color: Color(0xFFD9A116), label: 'Holiday'),
-        ],
-      ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  final Color color;
-  final String label;
-  const _LegendDot({required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return const Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 6,
       children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        StickerPill(label: 'PRESENT', tone: StickerTone.lime),
+        StickerPill(label: 'ABSENT', tone: StickerTone.orange),
+        StickerPill(label: 'OFF', tone: StickerTone.yellow),
+        StickerPill(
+          label: 'HOLIDAY',
+          tone: StickerTone.cream,
+          icon: Icons.beach_access_rounded,
         ),
-        const SizedBox(width: 6),
-        Text(label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
       ],
     );
   }
@@ -273,11 +270,17 @@ class _MonthGrid extends StatelessWidget {
   final DateTime month;
   final AppState state;
   final void Function(DateTime) onPick;
+  final void Function(DateTime) onLongPress;
+  final bool selecting;
+  final bool Function(DateTime) isSelected;
 
   const _MonthGrid({
     required this.month,
     required this.state,
     required this.onPick,
+    required this.onLongPress,
+    required this.selecting,
+    required this.isSelected,
   });
 
   @override
@@ -288,14 +291,18 @@ class _MonthGrid extends StatelessWidget {
     final totalCells = ((leading + daysInMonth) / 7).ceil() * 7;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
       decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: kSubjectAccent.withValues(alpha: 0.3),
-          width: 1.5,
-        ),
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.outline, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.outline,
+            offset: Offset(0, 3),
+            blurRadius: 0,
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -319,7 +326,7 @@ class _MonthGrid extends StatelessWidget {
               crossAxisCount: 7,
               mainAxisSpacing: 6,
               crossAxisSpacing: 6,
-              childAspectRatio: 0.95,
+              childAspectRatio: 0.85,
             ),
             itemBuilder: (_, i) {
               final dayNum = i - leading + 1;
@@ -336,7 +343,10 @@ class _MonthGrid extends StatelessWidget {
                 isToday: isToday,
                 isHoliday: isHoliday,
                 marks: marks,
+                selecting: selecting,
+                selected: isSelected(d),
                 onTap: () => onPick(d),
+                onLongPress: () => onLongPress(d),
               );
             },
           ),
@@ -363,18 +373,15 @@ class _Wd extends StatelessWidget {
   const _Wd(this.d, {this.weekend = false});
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Expanded(
       child: Center(
         child: Text(
           d.toUpperCase(),
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.8,
-            color: weekend
-                ? cs.primary.withValues(alpha: 0.8)
-                : cs.onSurface.withValues(alpha: 0.55),
+          style: AppText.body(
+            11,
+            weight: FontWeight.w800,
+            letterSpacing: .8,
+            color: weekend ? AppColors.yellow : AppColors.secondary,
           ),
         ),
       ),
@@ -387,8 +394,11 @@ class _DayCell extends StatelessWidget {
   final int weekday;
   final bool isToday;
   final bool isHoliday;
+  final bool selecting;
+  final bool selected;
   final List<AttendanceStatus> marks;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   const _DayCell({
     required this.day,
@@ -396,135 +406,126 @@ class _DayCell extends StatelessWidget {
     required this.isToday,
     required this.isHoliday,
     required this.marks,
+    required this.selecting,
+    required this.selected,
     required this.onTap,
+    required this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final isWeekend = weekday >= 6;
-    const holidayColor = Color(0xFFFFD166);
+    const holidayColor = Color(0xFFFAD524);
 
     final dots = <Color>[];
     for (final s in marks.toSet()) {
       switch (s) {
         case AttendanceStatus.present:
-          dots.add(const Color(0xFF06D6A0));
+          dots.add(AppColors.lime);
           break;
         case AttendanceStatus.absent:
-          dots.add(const Color(0xFFEF476F));
+          dots.add(AppColors.orange);
           break;
         case AttendanceStatus.off:
-          dots.add(const Color(0xFFFFD166));
+          dots.add(AppColors.yellow);
           break;
         case AttendanceStatus.none:
           break;
       }
     }
 
-    Color textColor = cs.onSurface;
-    if (isWeekend && !isToday) {
-      textColor = cs.onSurface.withValues(alpha: 0.75);
-    }
-
-    Widget cell;
-    if (isToday) {
-      cell = Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [cs.primary, cs.primary.withValues(alpha: 0.7)],
-          ),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: cs.primary.withValues(alpha: 0.35),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: _cellContent(
-          context,
-          textColor: cs.onPrimary,
-          dots: dots,
-          dotColor: cs.onPrimary,
-        ),
-      );
+    Color textColor = AppColors.cream;
+    Color cellColor = AppColors.ink;
+    Color? borderColor;
+    if (selected) {
+      cellColor = AppColors.yellow;
+      textColor = AppColors.ink;
+      borderColor = AppColors.outline;
+    } else if (isToday) {
+      cellColor = AppColors.lime;
+      textColor = AppColors.ink;
     } else if (isHoliday) {
-      cell = Container(
-        decoration: BoxDecoration(
-          color: holidayColor.withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: holidayColor.withValues(alpha: 0.55),
-            width: 1.2,
-          ),
-        ),
-        child: _cellContent(
-          context,
-          textColor: textColor,
-          dots: dots,
-          dotColor: null,
-        ),
-      );
-    } else {
-      cell = Container(
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: _cellContent(
-          context,
-          textColor: textColor,
-          dots: dots,
-          dotColor: null,
-        ),
-      );
+      cellColor = holidayColor.withValues(alpha: .16);
+      borderColor = holidayColor;
+    } else if (isWeekend) {
+      textColor = AppColors.secondary;
     }
 
-    return Material(
-      color: Colors.transparent,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: selecting
+          ? 'Day $day, ${selected ? "selected" : "tap to select"}'
+          : 'Day $day',
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
-        child: Stack(
-          children: [
-            cell,
-            if (isHoliday && !isToday)
-              Positioned(
-                top: 3,
-                right: 4,
-                child: Text(
-                  'H',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFFD9A116).withValues(alpha: 0.9),
-                  ),
+        onLongPress: onLongPress,
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStatePropertyAll(
+          AppColors.lime.withValues(alpha: .12),
+        ),
+        child: Container(
+          decoration: BoxDecoration(
+            color: cellColor,
+            borderRadius: BorderRadius.circular(10),
+            border: borderColor != null
+                ? Border.all(color: borderColor, width: 1.5)
+                : null,
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _cellContent(
+                  textColor: textColor,
+                  dots: dots,
+                  dotColor: isToday || selected ? AppColors.ink : null,
                 ),
               ),
-          ],
+              if (selected)
+                const Positioned(
+                  top: 3,
+                  right: 3,
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 9,
+                    color: AppColors.ink,
+                  ),
+                )
+              else if (isHoliday && !isToday)
+                const Positioned(
+                  top: 3,
+                  right: 3,
+                  child: Icon(
+                    Icons.beach_access_rounded,
+                    size: 8,
+                    color: holidayColor,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _cellContent(BuildContext context,
-      {required Color textColor,
-      required List<Color> dots,
-      Color? dotColor}) {
+  Widget _cellContent({
+    required Color textColor,
+    required List<Color> dots,
+    Color? dotColor,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
           Text(
             '$day',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: isToday ? FontWeight.w800 : FontWeight.w700,
+            style: AppText.body(
+              14,
+              weight: isToday ? FontWeight.w800 : FontWeight.w700,
               color: textColor,
             ),
           ),
@@ -550,6 +551,7 @@ class _DayCell extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -562,61 +564,62 @@ class _MonthProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final pct = stats.held == 0
         ? 0.0
         : (stats.present / stats.held) * 100.0;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: kSubjectAccent.withValues(alpha: 0.3),
-          width: 1.5,
-        ),
-      ),
+    return StickerPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.insights_rounded, color: cs.primary, size: 18),
-              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '$monthLabel — Progress',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 14),
+                  monthLabel.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.display(20),
                 ),
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                decoration: BoxDecoration(
-                  color: cs.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
-                ),
+              StickerPill(
+                label: stats.held == 0 ? '--' : '${pct.toStringAsFixed(0)}%',
+                tone: StickerTone.lime,
+                icon: Icons.insights_rounded,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                stats.held == 0 ? '--' : '${pct.toStringAsFixed(0)}%',
+                style: AppText.stat.copyWith(color: AppColors.lime),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 5),
                 child: Text(
-                  stats.held == 0 ? '—' : '${pct.toStringAsFixed(0)}%',
-                  style: TextStyle(
-                    color: cs.primary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
+                  'ATTENDANCE',
+                  style: AppText.body(
+                    11,
+                    weight: FontWeight.w700,
+                    letterSpacing: .6,
+                    color: AppColors.secondary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _StatTile(
                   label: 'Present',
                   value: stats.present,
-                  color: const Color(0xFF06D6A0),
+                  color: AppColors.lime,
                   icon: Icons.check_circle_rounded,
                 ),
               ),
@@ -625,7 +628,7 @@ class _MonthProgress extends StatelessWidget {
                 child: _StatTile(
                   label: 'Absent',
                   value: stats.absent,
-                  color: const Color(0xFFEF476F),
+                  color: AppColors.orange,
                   icon: Icons.cancel_rounded,
                 ),
               ),
@@ -638,7 +641,7 @@ class _MonthProgress extends StatelessWidget {
                 child: _StatTile(
                   label: 'Off',
                   value: stats.off,
-                  color: const Color(0xFFFFD166),
+                  color: AppColors.yellow,
                   icon: Icons.beach_access_rounded,
                 ),
               ),
@@ -647,7 +650,7 @@ class _MonthProgress extends StatelessWidget {
                 child: _StatTile(
                   label: 'Held',
                   value: stats.held,
-                  color: cs.primary,
+                  color: AppColors.cream,
                   icon: Icons.event_available_rounded,
                 ),
               ),
@@ -673,45 +676,43 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final fg = color == AppColors.orange ? AppColors.cream : AppColors.ink;
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.32), width: 1.2),
+        color: color.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: .5), width: 1.5),
       ),
       child: Row(
         children: [
           Container(
-            width: 34,
-            height: 34,
+            width: 26,
+            height: 26,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.18),
-              shape: BoxShape.circle,
+              color: color,
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, color: color, size: 18),
+            child: Icon(icon, color: fg, size: 14),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   '$value',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                    color: color,
-                  ),
+                  style: AppText.body(17, weight: FontWeight.w800),
                 ),
                 Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurface.withValues(alpha: 0.65),
-                    letterSpacing: 0.4,
+                  label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body(
+                    11,
+                    weight: FontWeight.w700,
+                    letterSpacing: .3,
+                    color: AppColors.secondary,
                   ),
                 ),
               ],
@@ -723,183 +724,108 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-class _BulkStatusSheet extends StatelessWidget {
-  final DateTime start;
-  final DateTime end;
-  const _BulkStatusSheet({required this.start, required this.end});
+class _SelectionBar extends StatelessWidget {
+  final int count;
+  final VoidCallback onClear;
+  final VoidCallback onMark;
+
+  const _SelectionBar({
+    required this.count,
+    required this.onClear,
+    required this.onMark,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fmt = DateFormat('d MMM y');
-    final s0 = DateTime(start.year, start.month, start.day);
-    final e0 = DateTime(end.year, end.month, end.day);
-    final sameDay = s0 == e0;
-    final rangeText = sameDay
-        ? fmt.format(s0)
-        : '${fmt.format(s0)}  →  ${fmt.format(e0)}';
-    final days = e0.difference(s0).inDays + 1;
-
     return Container(
+      padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1626) : Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: cs.onSurface.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: kSubjectAccent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: kSubjectAccent.withValues(alpha: 0.45)),
-                    ),
-                    child: const Icon(Icons.library_add_check_outlined,
-                        color: kSubjectAccent, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Mark range',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 17),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$rangeText  •  $days day${days == 1 ? "" : "s"}',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: cs.onSurface.withValues(alpha: 0.65),
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Apply to every routine class in the range (holiday days skipped).',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: cs.onSurface.withValues(alpha: 0.65),
-                ),
-              ),
-              const SizedBox(height: 14),
-              _BulkActionTile(
-                icon: Icons.check_rounded,
-                label: 'Mark all Present',
-                color: const Color(0xFF06D6A0),
-                onTap: () =>
-                    Navigator.pop(context, AttendanceStatus.present),
-              ),
-              const SizedBox(height: 8),
-              _BulkActionTile(
-                icon: Icons.close_rounded,
-                label: 'Mark all Absent',
-                color: const Color(0xFFEF476F),
-                onTap: () =>
-                    Navigator.pop(context, AttendanceStatus.absent),
-              ),
-              const SizedBox(height: 8),
-              _BulkActionTile(
-                icon: Icons.beach_access_rounded,
-                label: 'Mark all Off',
-                color: const Color(0xFFFFD166),
-                onTap: () => Navigator.pop(context, AttendanceStatus.off),
-              ),
-              const SizedBox(height: 8),
-              _BulkActionTile(
-                icon: Icons.refresh_rounded,
-                label: 'Clear marks',
-                color: cs.onSurface.withValues(alpha: 0.55),
-                onTap: () => Navigator.pop(context, AttendanceStatus.none),
-              ),
-            ],
+        color: AppColors.panel,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.outline, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.outline,
+            offset: Offset(0, 3),
+            blurRadius: 0,
           ),
-        ),
+        ],
+      ),
+      child: Row(
+        children: [
+          StickerPill(
+            label: '$count DAY${count == 1 ? "" : "S"}',
+            tone: StickerTone.yellow,
+            icon: Icons.event_available_rounded,
+          ),
+          const Spacer(),
+          StickerButton(
+            label: 'CLEAR',
+            small: true,
+            tone: StickerTone.cream,
+            onTap: count == 0 ? null : onClear,
+          ),
+          const SizedBox(width: 4),
+          StickerButton(
+            label: 'MARK',
+            small: true,
+            tone: StickerTone.lime,
+            onTap: count == 0 ? null : onMark,
+          ),
+        ],
       ),
     );
   }
 }
 
-class _BulkActionTile extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-  const _BulkActionTile({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
+class _BulkStatusSheet extends StatelessWidget {
+  final String subtitle;
+  const _BulkStatusSheet({required this.subtitle});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: color,
-                  ),
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded,
-                  color: color.withValues(alpha: 0.7)),
-            ],
+    return StickerSheet(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SheetHandle(),
+          SheetHeader(
+            title: 'Mark selected',
+            subtitle: subtitle,
+            icon: Icons.library_add_check_rounded,
           ),
-        ),
+          const SizedBox(height: 12),
+          Text(
+            'Applies to every routine class on the selected dates. Holiday days are skipped.',
+            style: AppText.body(11, color: AppColors.secondary),
+          ),
+          const SizedBox(height: 10),
+          StickerActionTile(
+            icon: Icons.check_rounded,
+            label: 'Mark all Present',
+            accent: AppColors.lime,
+            onTap: () => Navigator.pop(context, AttendanceStatus.present),
+          ),
+          StickerActionTile(
+            icon: Icons.close_rounded,
+            label: 'Mark all Absent',
+            accent: AppColors.orange,
+            onTap: () => Navigator.pop(context, AttendanceStatus.absent),
+          ),
+          StickerActionTile(
+            icon: Icons.beach_access_rounded,
+            label: 'Mark all Off',
+            accent: AppColors.yellow,
+            onTap: () => Navigator.pop(context, AttendanceStatus.off),
+          ),
+          StickerActionTile(
+            icon: Icons.refresh_rounded,
+            label: 'Clear marks',
+            accent: AppColors.cream,
+            onTap: () => Navigator.pop(context, AttendanceStatus.none),
+          ),
+        ],
       ),
     );
   }

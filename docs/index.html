@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BunkSafe - Know exactly when you can skip</title>
+  <meta name="description" content="BunkSafe is a free, offline, open-source attendance tracker for students. Build your weekly routine, mark classes in one tap, and always know how many classes you can safely bunk." />
+  <meta name="theme-color" content="#1e4a37" />
+  <meta property="og:title" content="BunkSafe - Know exactly when you can skip" />
+  <meta property="og:description" content="A student attendance tracker with one-tap marking, safe-to-bunk math, and a fully offline, private-by-design core." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav-wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="#top">
+        <img src="assets/icon.png" alt="" width="30" height="30" />
+        <span class="brand-word"><span>BUNK</span><span class="brand-accent">SAFE</span></span>
+      </a>
+      <button class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle menu">
+        <span class="mi mi-menu" aria-hidden="true"></span>
+      </button>
+      <div class="nav-menu" id="nav-menu">
+        <ul class="nav-links" id="nav-links">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#download">Download</a></li>
+        <li><a href="#setup">Setup</a></li>
+        <li><a href="#contribute">Contribute</a></li>
+        <li><a href="#privacy">Privacy</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li>
+          <a class="nav-cta" href="https://github.com/karfa113/BunkSafe" target="_blank" rel="noopener">
+            <span class="mi mi-code" aria-hidden="true"></span> GitHub
+          </a>
+        </li>
+        </ul>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="hero-copy reveal">
+        <span class="tag lime">FREE · OFFLINE · OPEN SOURCE</span>
+        <h1>KNOW EXACTLY WHEN YOU <span class="accent">CAN SKIP.</span></h1>
+        <p class="lede">
+          BunkSafe turns your weekly timetable into one-tap attendance marking
+          - and tells you how many classes you can safely miss before you drop
+          below your target.
+        </p>
+        <div class="btn-row">
+          <a class="btn lime" href="https://github.com/karfa113/BunkSafe/releases/latest/download/app-release.apk">
+            <span class="mi mi-download" aria-hidden="true"></span> Download APK
+          </a>
+          <a class="btn cream" href="https://github.com/karfa113/BunkSafe" target="_blank" rel="noopener">
+            <span class="mi mi-code" aria-hidden="true"></span> View source
+          </a>
+        </div>
+        <p class="hero-meta">Android · v2.0.0 · MIT licensed · No account needed</p>
+      </div>
+
+      <div class="hero-art reveal" aria-hidden="true">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="ui-top">
+              <span class="ui-logo"><b>B</b>UNKSAFE</span>
+              <span class="ui-pill lime">84%</span>
+              <span class="ui-round orange"><span class="mi mi-note_add" aria-hidden="true"></span></span>
+            </div>
+            <div class="ui-day">
+              <div class="ui-dayname">THURSDAY <span class="ui-pill yellow">TODAY</span></div>
+              <div class="ui-date">18 December 2026</div>
+            </div>
+            <div class="ui-card">
+              <div class="ui-cap">ATTENDANCE</div>
+              <div class="ui-num">84%<span>42/50</span></div>
+              <div class="ui-bar"><i></i><b></b></div>
+              <div class="ui-line">Safe to skip 3 · target 75%</div>
+            </div>
+            <div class="ui-heading">SCHEDULED</div>
+            <div class="ui-class">
+              <div class="ui-class-top">
+                <span class="ui-mono lime">MA</span>
+                <div class="ui-class-name">Mathematics<div class="ui-meta">Dr. Rao</div></div>
+                <span class="ui-pill lime">92%</span>
+              </div>
+              <div class="ui-actions">
+                <span class="ui-act lime"><span class="mi mi-check" aria-hidden="true"></span>Present</span>
+                <span class="ui-act orange"><span class="mi mi-close" aria-hidden="true"></span>Absent</span>
+                <span class="ui-act yellow"><span class="mi mi-beach_access" aria-hidden="true"></span>Off</span>
+                <span class="ui-act cream"><span class="mi mi-refresh" aria-hidden="true"></span></span>
+              </div>
+            </div>
+            <div class="ui-class">
+              <div class="ui-class-top">
+                <span class="ui-mono orange">PH</span>
+                <div class="ui-class-name">Physics<div class="ui-meta">Ms. Iyer</div></div>
+                <span class="ui-pill orange">61%</span>
+              </div>
+              <div class="ui-actions">
+                <span class="ui-act lime"><span class="mi mi-check" aria-hidden="true"></span>Present</span>
+                <span class="ui-act orange"><span class="mi mi-close" aria-hidden="true"></span>Absent</span>
+                <span class="ui-act yellow"><span class="mi mi-beach_access" aria-hidden="true"></span>Off</span>
+                <span class="ui-act cream"><span class="mi mi-refresh" aria-hidden="true"></span></span>
+              </div>
+            </div>
+            <div class="ui-tabs">
+              <span class="ui-tab active"><span class="mi mi-wb_sunny" aria-hidden="true"></span>Today</span>
+              <span class="ui-tab"><span class="mi mi-event_note" aria-hidden="true"></span>Routine</span>
+              <span class="ui-tab"><span class="mi mi-calendar_month" aria-hidden="true"></span>Cal</span>
+              <span class="ui-tab"><span class="mi mi-leaderboard" aria-hidden="true"></span>Stats</span>
+              <span class="ui-tab"><span class="mi mi-settings" aria-hidden="true"></span>More</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAPE -->
+    <div class="tape" aria-hidden="true">
+      <div class="tape-track">
+        <div class="tape-group">
+          <span>NO ACCOUNTS</span><span>·</span>
+          <span>NO ADS</span><span>·</span>
+          <span>NO TRACKING</span><span>·</span>
+          <span>WORKS OFFLINE</span><span>·</span>
+          <span>OPEN SOURCE</span><span>·</span>
+        </div>
+        <div class="tape-group">
+          <span>NO ACCOUNTS</span><span>·</span>
+          <span>NO ADS</span><span>·</span>
+          <span>NO TRACKING</span><span>·</span>
+          <span>WORKS OFFLINE</span><span>·</span>
+          <span>OPEN SOURCE</span><span>·</span>
+        </div>
+        <div class="tape-group">
+          <span>NO ACCOUNTS</span><span>·</span>
+          <span>NO ADS</span><span>·</span>
+          <span>NO TRACKING</span><span>·</span>
+          <span>WORKS OFFLINE</span><span>·</span>
+          <span>OPEN SOURCE</span><span>·</span>
+        </div>
+        <div class="tape-group">
+          <span>NO ACCOUNTS</span><span>·</span>
+          <span>NO ADS</span><span>·</span>
+          <span>NO TRACKING</span><span>·</span>
+          <span>WORKS OFFLINE</span><span>·</span>
+          <span>OPEN SOURCE</span><span>·</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- FEATURES -->
+    <section class="section" id="features">
+      <div class="section-head reveal">
+        <span class="tag yellow">THE STICKER SHEET</span>
+        <h2>EVERYTHING YOU NEED.<br />NOTHING YOU DON'T.</h2>
+        <p>Built for the daily reality of semesters, surprise make-up lectures and last-minute bunks.</p>
+      </div>
+      <div class="grid features">
+        <article class="card feature reveal">
+          <span class="icon lime"><span class="mi mi-touch_app" aria-hidden="true"></span></span>
+          <h3>ONE-TAP MARKING</h3>
+          <p>Mark Present, Absent or Off for every class - or swipe the card right / left on the Today screen.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon orange"><span class="mi mi-shield" aria-hidden="true"></span></span>
+          <h3>SAFE-TO-BUNK MATH</h3>
+          <p>A live count of how many classes you can miss and still stay at or above your attendance target.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon yellow"><span class="mi mi-calendar_month" aria-hidden="true"></span></span>
+          <h3>WEEKLY ROUTINE</h3>
+          <p>Build your timetable once. Long-press a class to drag it into a new position - just like your home screen.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon lime"><span class="mi mi-event_available" aria-hidden="true"></span></span>
+          <h3>CALENDAR BULK MARK</h3>
+          <p>Select any set of dates - not just a range - and mark them all in one go from the month view.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon yellow"><span class="mi mi-flag" aria-hidden="true"></span></span>
+          <h3>PER-SUBJECT TARGETS</h3>
+          <p>75% globally by default, with an override for any subject that needs a stricter target.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon orange"><span class="mi mi-offline_bolt" aria-hidden="true"></span></span>
+          <h3>OFFLINE FIRST</h3>
+          <p>No account, no server, no analytics. Your attendance lives on your device, always available.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon lime"><span class="mi mi-picture_as_pdf" aria-hidden="true"></span></span>
+          <h3>PDF &amp; CSV EXPORTS</h3>
+          <p>Share routine and attendance reports as PDF, or export your marks as CSV and re-import them whenever you need your data back.</p>
+        </article>
+        <article class="card feature reveal">
+          <span class="icon yellow"><span class="mi mi-notifications_active" aria-hidden="true"></span></span>
+          <h3>REMINDERS + WIDGET</h3>
+          <p>A daily reminder and an Android home-screen widget keep your attendance visible without opening the app.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- HOW -->
+    <section class="section" id="how">
+      <div class="section-head reveal">
+        <span class="tag lime">THE MATH, EXPLAINED</span>
+        <h2>THREE STEPS.<br />ZERO SURPRISES.</h2>
+      </div>
+      <div class="steps">
+        <div class="card step reveal">
+          <span class="step-num">1</span>
+          <h3>BUILD YOUR ROUTINE</h3>
+          <p>Add subjects and place them on the week once. Add extra classes for make-up lectures as they happen.</p>
+        </div>
+        <div class="card step reveal">
+          <span class="step-num">2</span>
+          <h3>MARK EACH CLASS</h3>
+          <p>Present, Absent or Off. Swipe on Today, or bulk-mark a whole day or any set of dates from the calendar.</p>
+        </div>
+        <div class="card step reveal">
+          <span class="step-num">3</span>
+          <h3>READ YOUR SAFETY LINE</h3>
+          <p>The app constantly answers the only question that matters: can I skip the next one?</p>
+        </div>
+      </div>
+
+      <div class="formula card reveal">
+        <div class="formula-row">
+          <span class="formula-label">ATTENDANCE %</span>
+          <code>attended ÷ held × 100</code>
+        </div>
+        <div class="formula-row">
+          <span class="formula-label">HELD</span>
+          <code>present + absent <em>(Off is excused · holidays skipped)</em></code>
+        </div>
+        <div class="formula-row">
+          <span class="formula-label">ATTENDED</span>
+          <code>present <em>(+ extra-curricular credits)</em></code>
+        </div>
+        <div class="formula-row">
+          <span class="formula-label">SAFE TO SKIP</span>
+          <code>largest n where attended ÷ (held + n) ≥ target</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section class="section" id="download">
+      <div class="section-head reveal">
+        <span class="tag orange">GET THE APP</span>
+        <h2>DOWNLOAD BUNKSAFE.</h2>
+        <p>Free forever. Sideload the APK, or build it yourself from source.</p>
+      </div>
+      <div class="card download reveal">
+        <div class="download-main">
+          <img src="assets/icon.png" alt="BunkSafe app icon" width="72" height="72" class="download-icon" />
+          <div>
+            <div class="download-title">BUNKSAFE FOR ANDROID</div>
+            <div class="download-sub">Version 2.0.0 · MIT License · Universal APK</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <a class="btn lime" href="https://github.com/karfa113/BunkSafe/releases/latest/download/app-release.apk">
+            <span class="mi mi-download" aria-hidden="true"></span> Latest APK
+          </a>
+          <a class="btn cream" href="https://github.com/karfa113/BunkSafe/releases" target="_blank" rel="noopener">
+            <span class="mi mi-history" aria-hidden="true"></span> All releases
+          </a>
+        </div>
+        <ul class="ticks">
+          <li><span class="mi mi-check_circle" aria-hidden="true"></span> Direct download - the file starts immediately, no GitHub page opens.</li>
+          <li><span class="mi mi-check_circle" aria-hidden="true"></span> Install it, allowing "install from unknown sources".</li>
+          <li><span class="mi mi-check_circle" aria-hidden="true"></span> The APK is signed for sideloading - no Play Store listing yet.</li>
+          <li><span class="mi mi-check_circle" aria-hidden="true"></span> iOS, web and desktop builds work from source (Flutter supports them).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SETUP -->
+    <section class="section" id="setup">
+      <div class="section-head reveal">
+        <span class="tag yellow">FOR DEVELOPERS</span>
+        <h2>SET IT UP LOCALLY.</h2>
+        <p>Flutter app, plain Dart, no code generation. If you can run Flutter, you can run BunkSafe.</p>
+      </div>
+      <div class="setup-grid">
+        <div class="card reveal">
+          <h3>PREREQUISITES</h3>
+          <div class="tag-row">
+            <span class="tag lime">Flutter 3.44+</span>
+            <span class="tag cream">Dart 3.11+</span>
+            <span class="tag cream">Android Studio / Xcode</span>
+          </div>
+          <p class="muted">Any platform Flutter supports will run it - Android is the primary target.</p>
+        </div>
+        <div class="card reveal">
+          <h3>RUN IT</h3>
+          <div class="code">
+            <button class="copy" data-copy aria-label="Copy code"><span class="mi mi-content_copy" aria-hidden="true"></span></button>
+            <pre><code>git clone https://github.com/karfa113/BunkSafe.git
+cd BunkSafe
+flutter pub get
+flutter run</code></pre>
+          </div>
+        </div>
+        <div class="card wide reveal">
+          <h3>CHECK &amp; SHIP</h3>
+          <div class="code">
+            <button class="copy" data-copy aria-label="Copy code"><span class="mi mi-content_copy" aria-hidden="true"></span></button>
+            <pre><code>flutter analyze   # zero issues expected
+flutter test      # full widget + logic suite
+flutter build apk --release</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTRIBUTE -->
+    <section class="section" id="contribute">
+      <div class="section-head reveal">
+        <span class="tag lime">OPEN SOURCE</span>
+        <h2>MAKE IT BETTER<br />WITH US.</h2>
+        <p>BunkSafe is MIT licensed. Code, design, docs, bug reports - every contribution counts.</p>
+      </div>
+      <div class="contribute-grid">
+        <div class="card reveal">
+          <h3>WAYS TO HELP</h3>
+          <ul class="help-list">
+            <li><span class="mi mi-bug_report" aria-hidden="true"></span> Report a bug or a confusing flow</li>
+            <li><span class="mi mi-lightbulb" aria-hidden="true"></span> Suggest a feature in Issues</li>
+            <li><span class="mi mi-code" aria-hidden="true"></span> Send a pull request</li>
+            <li><span class="mi mi-palette" aria-hidden="true"></span> Improve the sticker-book design</li>
+            <li><span class="mi mi-menu_book" aria-hidden="true"></span> Fix docs, the README or this page</li>
+          </ul>
+          <div class="btn-row">
+            <a class="btn cream" href="https://github.com/karfa113/BunkSafe/issues" target="_blank" rel="noopener"><span class="mi mi-bug_report" aria-hidden="true"></span> Open an issue</a>
+            <a class="btn lime" href="https://github.com/karfa113/BunkSafe/pulls" target="_blank" rel="noopener"><span class="mi mi-merge" aria-hidden="true"></span> Pull requests</a>
+          </div>
+        </div>
+        <div class="card reveal">
+          <h3>YOUR FIRST PR</h3>
+          <ol class="pr-steps">
+            <li>Fork the repo and create a branch: <code>feat/my-idea</code>.</li>
+            <li>Make the change, keep it focused and readable.</li>
+            <li>Run <code>flutter analyze</code> and <code>flutter test</code>.</li>
+            <li>Open a pull request describing the why, not just the what.</li>
+          </ol>
+          <a class="link" href="https://github.com/karfa113/BunkSafe/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22" target="_blank" rel="noopener">Find a good first issue <span class="mi mi-arrow_forward" aria-hidden="true"></span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRIVACY -->
+    <section class="section" id="privacy">
+      <div class="section-head reveal">
+        <span class="tag orange">DATA PRIVACY</span>
+        <h2>YOUR ATTENDANCE<br />STAYS YOURS.</h2>
+        <p>No account, no cloud, no tracking SDK. BunkSafe is built to work with the network switched off.</p>
+      </div>
+      <div class="grid privacy">
+        <article class="card reveal">
+          <span class="icon lime"><span class="mi mi-phonelink_lock" aria-hidden="true"></span></span>
+          <h3>LOCAL BY DESIGN</h3>
+          <p>Routine, subjects, marks and settings are stored on your device. Nothing is uploaded anywhere.</p>
+        </article>
+        <article class="card reveal">
+          <span class="icon yellow"><span class="mi mi-visibility_off" aria-hidden="true"></span></span>
+          <h3>NO TRACKING</h3>
+          <p>No analytics, no ads, no crash SDKs and no third-party network calls in the app.</p>
+        </article>
+        <article class="card reveal">
+          <span class="icon orange"><span class="mi mi-notifications" aria-hidden="true"></span></span>
+          <h3>ONLY TWO PERMISSIONS</h3>
+          <p>Notifications (for reminders) and Receive boot completed (to restore them after a reboot).</p>
+        </article>
+        <article class="card reveal">
+          <span class="icon lime"><span class="mi mi-share" aria-hidden="true"></span></span>
+          <h3>YOU CONTROL EXPORTS</h3>
+          <p>PDFs are generated on-device and only leave it when you tap share. Uninstalling removes local data.</p>
+        </article>
+      </div>
+      <p class="privacy-note reveal">
+        There is no cloud sync: if you change phones, export your marks as CSV from
+        Settings and import them on the new device. A full JSON backup is a great
+        first contribution.
+      </p>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="section-head reveal">
+        <span class="tag yellow">QUESTIONS</span>
+        <h2>FREQUENTLY ASKED.</h2>
+      </div>
+      <div class="faq reveal">
+        <div class="faq-col">
+          <details>
+            <summary>Is BunkSafe free?</summary>
+            <p>Yes. It is MIT licensed - free to use, modify and share, forever.</p>
+          </details>
+          <details>
+            <summary>Does it work offline?</summary>
+            <p>Completely. There is no server and no account. The app only needs the network if you choose to share an exported PDF.</p>
+          </details>
+          <details>
+            <summary>How is attendance calculated?</summary>
+            <p>Held classes are Present + Absent. Off days are excused and holidays are skipped entirely. Extra-curricular credits add attended classes without adding held ones, and the result is capped at 100%.</p>
+          </details>
+          <details>
+            <summary>What does "safe to skip" mean?</summary>
+            <p>It is the largest number of upcoming classes you can miss while your percentage stays at or above your target. Below target, the app instead tells you how many classes in a row you need to attend to climb back.</p>
+          </details>
+        </div>
+        <div class="faq-col">
+          <details>
+            <summary>Is there an iOS version?</summary>
+            <p>The Flutter codebase supports iOS, but there is no App Store build. You can build it from source with Xcode on a Mac.</p>
+          </details>
+          <details>
+            <summary>Can I use it on multiple devices?</summary>
+            <p>There is no live sync, but you can export your marks as CSV from Settings and import them on another device.</p>
+          </details>
+          <details>
+            <summary>Can I back up my data?</summary>
+            <p>Yes - Settings → Export attendance CSV shares a spreadsheet-ready file, and Import attendance CSV restores it. Keep that file somewhere safe before uninstalling or switching phones.</p>
+          </details>
+          <details>
+            <summary>Where do I report a bug or request a feature?</summary>
+            <p>On <a href="https://github.com/karfa113/BunkSafe/issues" target="_blank" rel="noopener">GitHub Issues</a>. Include what you expected, what happened, and your device/Android version if relevant.</p>
+          </details>
+          <details>
+            <summary>Is my data collected in any way?</summary>
+            <p>No. Nothing leaves your device unless you explicitly share an export.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="assets/icon.png" alt="" width="34" height="34" />
+        <div>
+          <div class="footer-logo">BUNKSAFE</div>
+          <div class="footer-sub">v2.0.0 · MIT License · Made by Monojit Karfa</div>
+        </div>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="https://github.com/karfa113/BunkSafe" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/karfa113/BunkSafe/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/karfa113/BunkSafe/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#top">Back to top <span class="mi mi-arrow_upward" aria-hidden="true"></span></a>
+      </nav>
+    </div>
+    <a class="footer-mega" href="#top" aria-label="BunkSafe - back to top">
+      <span aria-hidden="true">B</span><span aria-hidden="true">u</span><span aria-hidden="true">n</span><span aria-hidden="true">k</span><span aria-hidden="true">S</span><span aria-hidden="true">a</span><span aria-hidden="true">f</span><span aria-hidden="true">e</span>
+    </a>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

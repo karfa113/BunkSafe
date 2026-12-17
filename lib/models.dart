@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const Color kSubjectAccent = Color(0xFF43A047);
+const Color kSubjectAccent = Color(0xFFB6F522);
 
 enum AttendanceStatus { present, absent, off, none }
 
