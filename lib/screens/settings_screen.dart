@@ -43,7 +43,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const StickerPill(
-                label: 'v2.0.0',
+                label: 'v2.1.0',
                 tone: StickerTone.cream,
                 icon: Icons.sell_rounded,
               ),
@@ -205,7 +205,7 @@ class SettingsScreen extends StatelessWidget {
                       Text('BUNKSAFE', style: AppText.display(22)),
                       const SizedBox(height: 2),
                       Text(
-                        'v2.0.0 · Developed by M. Karfa',
+                        'v2.1.0 · Developed by M. Karfa',
                         style: AppText.body(12,
                             color: AppColors.secondary),
                       ),
@@ -216,12 +216,16 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          _SectionTitle("What's new in 2.0.0"),
+          _SectionTitle("What's new in 2.1.0"),
           StickerPanel(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _NewsRow(
+                  icon: Icons.explore_rounded,
+                  text: 'Guided welcome tour on first launch',
+                ),
                 _NewsRow(
                   icon: Icons.auto_awesome_rounded,
                   text: 'Sticker-book redesign with glass navigation',
@@ -237,6 +241,10 @@ class SettingsScreen extends StatelessWidget {
                 _NewsRow(
                   icon: Icons.description_rounded,
                   text: 'CSV export, import and direct file opening',
+                ),
+                _NewsRow(
+                  icon: Icons.mail_rounded,
+                  text: 'APK update notifications by email',
                 ),
                 _NewsRow(
                   icon: Icons.speed_rounded,

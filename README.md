@@ -13,7 +13,7 @@ can safely bunk before your percentage dips below your target.
 [![Flutter](https://img.shields.io/badge/Flutter-3.44+-1e4a37?logo=flutter&logoColor=f5ecd7)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.11+-17382a?logo=dart&logoColor=f5ecd7)](https://dart.dev)
 [![License: MIT](https://img.shields.io/badge/license-MIT-b6f522?labelColor=0b1f16)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.0.0-ea5328?labelColor=0b1f16)](pubspec.yaml)
+[![Version](https://img.shields.io/badge/version-2.1.0-ea5328?labelColor=0b1f16)](pubspec.yaml)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-fad524?labelColor=0b1f16)](https://github.com/karfa113/BunkSafe/pulls)
 
 </div>
@@ -46,10 +46,10 @@ shows the classes you have, lets you mark them Present / Absent / Off in one
 tap, and continuously computes how many more you can miss without falling below
 your target - or how many you must attend in a row to climb back.
 
-Version **2.0.0** is a complete visual redesign in a flat "sticker book" style:
-forest-green paper, cream ink, chunky outlined stickers and three flat accent
-colors (orange, yellow, lime). The UI is compact, playful and built to be read
-at a glance.
+Version **2.1.0** keeps the complete visual redesign in a flat "sticker book"
+style: forest-green paper, cream ink, chunky outlined stickers and three flat
+accent colors (orange, yellow, lime). The UI is compact, playful and built to
+be read at a glance, with a guided tour on first launch.
 
 ## Features
 
@@ -92,6 +92,7 @@ at a glance.
 - **Dark, warm palette** - forest green with cream ink, no pure black or white
 - **Local reminders** - timezone-aware class notifications
 - **Android home-screen widget** - today's classes and safe-to-bunk count
+- **First-run tour** - a short, skippable walkthrough; replay it from Settings
 - **Fully offline** - no account, no server, no analytics
 
 ## How attendance is calculated
