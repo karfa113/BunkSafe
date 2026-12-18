@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +36,7 @@ Future<AppState> _seeded() async {
     colorValue: kSubjectAccent.toARGB32(),
   ));
   await state.setStatus(day, 'c1', AttendanceStatus.present);
+  await state.completeTour();
   return state;
 }
 
@@ -342,42 +347,140 @@ void main() {
     expect(state.statusFor(DateTime.now(), 'c1'), AttendanceStatus.present);
   });
 
-  test('CSV import skips unknown class ids', () async {
+  test('CSV import skips only malformed rows', () async {
     final state = await _seeded();
     final (applied, skipped) = await state.importAttendanceCsv(
       'date,subject,class_id,status\n'
-      '2026-01-05,Mathematics,missing,P\n'
+      '2026-01-05,Ghost Subject,missing,P\n'
+      'not-a-date,Mathematics,c1,A\n'
       '2026-01-05,Mathematics,c1,A\n',
     );
-    expect(applied, 1);
+    expect(applied, 2);
     expect(skipped, 1);
     expect(
       state.statusFor(DateTime(2026, 1, 5), 'c1'),
       AttendanceStatus.absent,
     );
+    expect(
+      state.statusFor(DateTime(2026, 1, 5), 'missing'),
+      AttendanceStatus.present,
+    );
   });
 
-  testWidgets('settings CSV import restores marks', (tester) async {
+  test('CSV import restores marks after the routine is gone', () async {
     final state = await _seeded();
+    final csv = state.exportAttendanceCsv();
+    await state.factoryReset();
+
+    final (applied, skipped) = await state.importAttendanceCsv(csv);
+    expect(applied, 1);
+    expect(skipped, 0);
+    expect(state.statusFor(DateTime.now(), 'c1'), AttendanceStatus.present);
+    expect(state.uniqueSubjects(), contains('Mathematics'));
+  });
+
+  test('CSV import matches by subject and weekday without ids', () async {
+    final state = await _seeded();
+    final now = DateTime.now();
+    final date =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    await state.clearAttendance();
+    final (applied, skipped) = await state.importAttendanceCsv(
+      'date,subject,status\n$date,Mathematics,P\n',
+    );
+    expect(applied, 1);
+    expect(skipped, 0);
+    expect(state.statusFor(now, 'c1'), AttendanceStatus.present);
+  });
+
+  test('CSV import handles BOM, semicolons and reordered columns',
+      () async {
+    final state = await _seeded();
+    final now = DateTime.now();
+    final date =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    await state.clearAttendance();
+    final (applied, skipped) = await state.importAttendanceCsv(
+      '\uFEFFstatus;class_id;date;subject\nA;c1;$date;Renamed Subject\n',
+    );
+    expect(applied, 1);
+    expect(skipped, 0);
+    expect(state.statusFor(now, 'c1'), AttendanceStatus.absent);
+  });
+
+  testWidgets('settings CSV import reads a picked file', (tester) async {
+    final state = await _seeded();
+    final dir = Directory.systemTemp.createTempSync('bunksafe_csv');
+    final file = File('${dir.path}${Platform.pathSeparator}marks.csv')
+      ..writeAsStringSync(
+        'date,subject,class_id,status\n2026-01-05,Mathematics,c1,A',
+      );
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('bunksafe/csv');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'pickCsv' ? file.path : null,
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      dir.deleteSync(recursive: true);
+    });
+
+    try {
+      await _pumpApp(tester, state);
+      await _openTab(tester, 'Settings');
+      await tester.tap(find.text('Import attendance CSV'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        state.statusFor(DateTime(2026, 1, 5), 'c1'),
+        AttendanceStatus.absent,
+      );
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('tour shows on first run and skip is remembered',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await StorageService.create();
+    final state = AppState(storage);
+
     await _pumpApp(tester, state);
-    await _openTab(tester, 'Settings');
+    expect(find.text('WELCOME TO BUNKSAFE'), findsOneWidget);
 
-    await tester.tap(find.text('Import attendance CSV'));
+    await tester.tap(find.text('SKIP'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 250));
 
-    await tester.enterText(
-      find.byType(TextField).last,
-      'date,subject,class_id,status\n2026-01-05,Mathematics,c1,A',
-    );
-    await tester.tap(find.text('IMPORT'));
+    expect(state.tourSeen, isTrue);
+    expect(find.text('Today'), findsWidgets);
+    // A fresh state from the same storage doesn't show it again.
+    expect(AppState(storage).tourSeen, isTrue);
+  });
+
+  testWidgets('tour advances to the last page and finishes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await StorageService.create();
+    final state = AppState(storage);
+    await _pumpApp(tester, state);
+
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('NEXT'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+    expect(find.text('START TRACKING'), findsOneWidget);
+
+    await tester.tap(find.text('START TRACKING'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 450));
-
-    expect(
-      state.statusFor(DateTime(2026, 1, 5), 'c1'),
-      AttendanceStatus.absent,
-    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(state.tourSeen, isTrue);
   });
 
   testWidgets('reduce motion renders without animation errors',

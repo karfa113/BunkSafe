@@ -6,11 +6,16 @@ import 'package:bunksafe/main.dart';
 import 'package:bunksafe/storage.dart';
 
 void main() {
-  testWidgets('App boots and shows Today screen', (WidgetTester tester) async {
+  testWidgets('App boots, shows the tour, and reaches Today after skip',
+      (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     final storage = await StorageService.create();
     await tester.pumpWidget(AttendanceApp(storage: storage));
     await tester.pump();
+
+    expect(find.text('SKIP'), findsOneWidget);
+    await tester.tap(find.text('SKIP'));
+    await tester.pumpAndSettle();
 
     expect(find.text('Today'), findsWidgets);
   });

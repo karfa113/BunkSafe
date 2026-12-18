@@ -198,7 +198,7 @@
         <article class="card feature reveal">
           <span class="icon lime"><span class="mi mi-picture_as_pdf" aria-hidden="true"></span></span>
           <h3>PDF &amp; CSV EXPORTS</h3>
-          <p>Share routine and attendance reports as PDF, or export your marks as CSV and re-import them whenever you need your data back.</p>
+          <p>Share routine and attendance reports as PDF, or export your marks as CSV - re-import them from Settings or just open the file with BunkSafe.</p>
         </article>
         <article class="card feature reveal">
           <span class="icon yellow"><span class="mi mi-notifications_active" aria-hidden="true"></span></span>
@@ -274,6 +274,17 @@
           <a class="btn cream" href="https://github.com/karfa113/BunkSafe/releases" target="_blank" rel="noopener">
             <span class="mi mi-history" aria-hidden="true"></span> All releases
           </a>
+        </div>
+        <div class="download-news">
+          <div class="download-news-title">WHAT'S NEW IN 2.0.0</div>
+          <ul class="news-list">
+            <li><span class="mi mi-auto_awesome" aria-hidden="true"></span> Complete sticker-book redesign with glass navigation</li>
+            <li><span class="mi mi-swap_vert" aria-hidden="true"></span> Drag-to-reorder your weekly routine, with quick-add per day</li>
+            <li><span class="mi mi-calendar_month" aria-hidden="true"></span> Select any set of dates on the calendar and mark them at once</li>
+            <li><span class="mi mi-file_present" aria-hidden="true"></span> CSV export / import - or open a CSV from your file manager</li>
+            <li><span class="mi mi-backup" aria-hidden="true"></span> Numeric target and ECA inputs for faster edits</li>
+            <li><span class="mi mi-speed" aria-hidden="true"></span> Smoother scrolling and lighter screens</li>
+          </ul>
         </div>
         <ul class="ticks">
           <li><span class="mi mi-check_circle" aria-hidden="true"></span> Direct download - the file starts immediately, no GitHub page opens.</li>
@@ -374,12 +385,12 @@ flutter build apk --release</code></pre>
         <article class="card reveal">
           <span class="icon yellow"><span class="mi mi-visibility_off" aria-hidden="true"></span></span>
           <h3>NO TRACKING</h3>
-          <p>No analytics, no ads, no crash SDKs and no third-party network calls in the app.</p>
+          <p>No analytics, ads or tracking SDKs. The only network request is the optional update signup you trigger.</p>
         </article>
         <article class="card reveal">
           <span class="icon orange"><span class="mi mi-notifications" aria-hidden="true"></span></span>
-          <h3>ONLY TWO PERMISSIONS</h3>
-          <p>Notifications (for reminders) and Receive boot completed (to restore them after a reboot).</p>
+          <h3>MINIMAL PERMISSIONS</h3>
+          <p>Notifications and boot-completed for reminders, plus internet only for that optional signup.</p>
         </article>
         <article class="card reveal">
           <span class="icon lime"><span class="mi mi-share" aria-hidden="true"></span></span>
@@ -430,7 +441,7 @@ flutter build apk --release</code></pre>
           </details>
           <details>
             <summary>Can I back up my data?</summary>
-            <p>Yes - Settings → Export attendance CSV shares a spreadsheet-ready file, and Import attendance CSV restores it. Keep that file somewhere safe before uninstalling or switching phones.</p>
+            <p>Yes - Settings → Export attendance CSV shares a spreadsheet-ready file. To restore it, import it from Settings or simply open the CSV file with BunkSafe from your file manager. Keep that file somewhere safe before uninstalling or switching phones.</p>
           </details>
           <details>
             <summary>Where do I report a bug or request a feature?</summary>
@@ -438,10 +449,33 @@ flutter build apk --release</code></pre>
           </details>
           <details>
             <summary>Is my data collected in any way?</summary>
-            <p>No. Nothing leaves your device unless you explicitly share an export.</p>
+            <p>No attendance data is collected. If you sign up for APK updates, only the email you enter is sent when the signup is connected - nothing else leaves your device.</p>
           </details>
         </div>
       </div>
+    </section>
+
+    <!-- APK UPDATES -->
+    <section class="section subscribe-section" id="updates">
+      <div class="section-head reveal">
+        <span class="tag lime">STAY IN THE LOOP</span>
+        <h2>WANT THE LATEST APK<br />IN YOUR MAIL?</h2>
+        <p>Drop your email and we will ping you when a new build is out. No spam.</p>
+      </div>
+      <form class="subscribe reveal" id="subscribe" novalidate>
+        <div class="subscribe-head">
+          <span class="icon lime"><span class="mi mi-mail" aria-hidden="true"></span></span>
+          <div>
+            <div class="subscribe-title">APK UPDATE NOTIFICATIONS</div>
+            <div class="subscribe-sub">Your address is only used for release notes.</div>
+          </div>
+        </div>
+        <div class="subscribe-row">
+          <input class="subscribe-input" id="subscribe-email" type="email" name="email" inputmode="email" autocomplete="email" placeholder="you@example.com" aria-label="Email address" required />
+          <button class="btn lime" type="submit"><span class="mi mi-send" aria-hidden="true"></span> Notify me</button>
+        </div>
+        <p class="subscribe-note" id="subscribe-note" role="status"></p>
+      </form>
     </section>
   </main>
 

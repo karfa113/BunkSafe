@@ -10,6 +10,8 @@ class StorageService {
   static const _kExtras = 'extras_v1';
   static const _kEca = 'eca_v1';
   static const _kHolidays = 'holidays_v1';
+  static const _kImportedSubjects = 'imported_subjects_v1';
+  static const _kTourSeen = 'tour_seen_v1';
 
   final SharedPreferences prefs;
   StorageService(this.prefs);
@@ -54,6 +56,10 @@ class StorageService {
 
   int loadEca() => prefs.getInt(_kEca) ?? 0;
   Future<void> saveEca(int v) async => prefs.setInt(_kEca, v);
+
+  bool loadTourSeen() => prefs.getBool(_kTourSeen) ?? false;
+  Future<void> saveTourSeen(bool seen) async =>
+      prefs.setBool(_kTourSeen, seen);
 
   List<Subject> loadSubjects() {
     final raw = prefs.getString(_kSubjects);
@@ -121,6 +127,19 @@ class StorageService {
   Future<void> saveHolidays(List<Holiday> holidays) async {
     final s = jsonEncode(holidays.map((h) => h.toJson()).toList());
     await prefs.setString(_kHolidays, s);
+  }
+
+  /// Class id → subject for marks restored from a CSV whose classes no longer
+  /// exist. Keeps per-subject stats correct after a reinstall.
+  Map<String, String> loadImportedSubjects() {
+    final raw = prefs.getString(_kImportedSubjects);
+    if (raw == null || raw.isEmpty) return {};
+    final map = jsonDecode(raw) as Map<String, dynamic>;
+    return map.map((k, v) => MapEntry(k, v as String));
+  }
+
+  Future<void> saveImportedSubjects(Map<String, String> subjects) async {
+    await prefs.setString(_kImportedSubjects, jsonEncode(subjects));
   }
 
   Future<void> clearAll() async {

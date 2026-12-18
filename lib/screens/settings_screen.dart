@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +11,7 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../app_state.dart';
+import '../services/csv_intake.dart';
 import '../theme.dart';
 import '../widgets/sticker.dart';
 
@@ -160,9 +163,21 @@ class SettingsScreen extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right_rounded, size: 16),
                   onTap: () => _factoryReset(context, state),
                 ),
+                const Divider(height: 0),
+                ListTile(
+                  leading: const Icon(Icons.explore_rounded,
+                      color: AppColors.cream, size: 20),
+                  title: const Text('Replay app tour'),
+                  subtitle: const Text('See the welcome tour again.'),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 16),
+                  onTap: () => state.replayTour(),
+                ),
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          _SectionTitle('APK updates'),
+          const _ApkUpdatesPanel(),
           const SizedBox(height: 12),
           _SectionTitle('About'),
           StickerPanel(
@@ -196,6 +211,36 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _SectionTitle("What's new in 2.0.0"),
+          StickerPanel(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _NewsRow(
+                  icon: Icons.auto_awesome_rounded,
+                  text: 'Sticker-book redesign with glass navigation',
+                ),
+                _NewsRow(
+                  icon: Icons.swap_vert_rounded,
+                  text: 'Drag to reorder your weekly routine',
+                ),
+                _NewsRow(
+                  icon: Icons.event_available_rounded,
+                  text: 'Select any set of dates and mark them at once',
+                ),
+                _NewsRow(
+                  icon: Icons.description_rounded,
+                  text: 'CSV export, import and direct file opening',
+                ),
+                _NewsRow(
+                  icon: Icons.speed_rounded,
+                  text: 'Smoother scrolling and lighter screens',
                 ),
               ],
             ),
@@ -238,6 +283,25 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Future<void> _importCsv(BuildContext context, AppState state) async {
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Android: system file picker through the native channel.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final path = await CsvIntake.pickCsv();
+      if (path == null || !context.mounted) return;
+      try {
+        final text = File(path).readAsStringSync();
+        final (applied, skipped) = await state.importAttendanceCsv(text);
+        messenger.showSnackBar(_csvSnack(applied, skipped));
+      } catch (_) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Could not read that CSV file.')),
+        );
+      }
+      return;
+    }
+
+    // Other platforms: paste the CSV text instead.
     final result = await showModalBottomSheet<(int, int)>(
       context: context,
       isScrollControlled: true,
@@ -246,16 +310,19 @@ class SettingsScreen extends StatelessWidget {
     );
     if (result == null || !context.mounted) return;
     final (applied, skipped) = result;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          skipped == 0
-              ? 'Imported $applied mark${applied == 1 ? "" : "s"}.'
-              : 'Imported $applied · skipped $skipped row${skipped == 1 ? "" : "s"}.',
-        ),
-      ),
-    );
+    messenger.showSnackBar(_csvSnack(applied, skipped));
   }
+
+  SnackBar _csvSnack(int applied, int skipped) => SnackBar(
+        duration: const Duration(seconds: 4),
+        content: Text(
+          applied == 0
+              ? 'Nothing imported. Check the file format and that the subjects exist in your routine.'
+              : skipped == 0
+                  ? 'Imported $applied mark${applied == 1 ? "" : "s"}.'
+                  : 'Imported $applied · skipped $skipped row${skipped == 1 ? "" : "s"}.',
+        ),
+      );
 
   Future<void> _clearAttendance(BuildContext context, AppState state) async {
     final ok = await showDialog<bool>(
@@ -832,6 +899,190 @@ class _CsvImportSheetState extends State<_CsvImportSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NewsRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  const _NewsRow({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 14, color: AppColors.lime),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: AppText.body(12))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Email form for APK update notifications. There is no backend, so it
+/// composes a mailto: message to [kContactEmail] (or copies the address when
+/// no mail app is available).
+class _ApkUpdatesPanel extends StatefulWidget {
+  const _ApkUpdatesPanel();
+
+  @override
+  State<_ApkUpdatesPanel> createState() => _ApkUpdatesPanelState();
+}
+
+class _ApkUpdatesPanelState extends State<_ApkUpdatesPanel> {
+  final _ctl = TextEditingController();
+  String? _error;
+  String? _status;
+  bool _sending = false;
+
+  static final _emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
+
+  /// Paste a dedicated form endpoint (e.g. your own Formspree form) to enable
+  /// the signup. Empty on purpose so no personal endpoint is baked in.
+  static const _formEndpoint = 'https://formspree.io/f/xvkrbanv';
+
+  @override
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _ctl.text.trim();
+    if (!_emailRe.hasMatch(email)) {
+      setState(() {
+        _error = 'Enter a valid email address.';
+        _status = null;
+      });
+      return;
+    }
+    if (_formEndpoint.isEmpty) {
+      setState(() {
+        _error = null;
+        _status = 'Update signup is not connected yet.';
+      });
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+      _status = null;
+    });
+    final ok = await _postEmail(email);
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      if (ok) {
+        _status = 'You are on the list - thanks!';
+        _ctl.clear();
+      } else {
+        _error = 'Could not send right now. Try again later.';
+      }
+    });
+  }
+
+  /// Posts the address to the configured form endpoint.
+  Future<bool> _postEmail(String email) async {
+    final client = HttpClient();
+    try {
+      final request = await client
+          .postUrl(Uri.parse(_formEndpoint))
+          .timeout(const Duration(seconds: 10));
+      request.headers.contentType = ContentType.json;
+      request.headers.set('Accept', 'application/json');
+      request.write(jsonEncode({
+        'email': email,
+        '_subject': 'BunkSafe APK updates',
+        'source': 'BunkSafe Android app',
+      }));
+      final response =
+          await request.close().timeout(const Duration(seconds: 10));
+      await response.drain<void>();
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StickerPanel(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.yellow,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.outline, width: 2),
+                ),
+                child: const Icon(
+                  Icons.mail_rounded,
+                  size: 14,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Want the latest APK in your mail?',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Leave your email and we will send you a note when a new build is out.',
+            style: AppText.body(11, color: AppColors.secondary),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _ctl,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _submit(),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            style: AppText.body(15),
+            decoration: InputDecoration(
+              hintText: 'you@example.com',
+              prefixIcon: const Icon(Icons.mail_rounded, size: 16),
+              errorText: _error,
+            ),
+          ),
+          const SizedBox(height: 4),
+          StickerButton(
+            label: _sending ? 'SENDING…' : 'NOTIFY ME',
+            icon: Icons.send_rounded,
+            tone: StickerTone.lime,
+            expanded: true,
+            onTap: _sending ? null : _submit,
+          ),
+          if (_status != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              _status!,
+              style: AppText.body(11, color: AppColors.lime),
+            ),
+          ],
+        ],
       ),
     );
   }

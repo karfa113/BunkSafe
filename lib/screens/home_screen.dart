@@ -1,13 +1,18 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../app_state.dart';
+import '../services/csv_intake.dart';
 import '../theme.dart';
 import 'calendar_screen.dart';
 import 'routine_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'today_screen.dart';
+import 'tour_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -46,6 +51,34 @@ class _HomeScreenState extends State<HomeScreen>
       duration: const Duration(milliseconds: 160),
       value: 1,
     );
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _importIncomingCsv());
+    CsvIntake.onReceived(_importIncomingCsv);
+  }
+
+  /// A CSV opened from the file manager or shared into BunkSafe is merged
+  /// into the attendance records as soon as the file arrives.
+  Future<void> _importIncomingCsv() async {
+    final path = await CsvIntake.takeIncoming();
+    if (path == null || !mounted) return;
+    try {
+      final text = File(path).readAsStringSync();
+      if (!mounted) return;
+      final (applied, skipped) =
+          await context.read<AppState>().importAttendanceCsv(text);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            skipped == 0
+                ? 'Imported $applied mark${applied == 1 ? "" : "s"} from CSV.'
+                : 'Imported $applied · skipped $skipped row${skipped == 1 ? "" : "s"}.',
+          ),
+        ),
+      );
+    } catch (_) {
+      // Unreadable file: ignore quietly; Settings → Import still works.
+    }
   }
 
   @override
@@ -67,6 +100,13 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final tourSeen = context.watch<AppState>().tourSeen;
+    if (!tourSeen) {
+      return AppTour(
+        onFinish: () => context.read<AppState>().completeTour(),
+      );
+    }
+
     final fade = CurvedAnimation(
       parent: _tabTransition,
       curve: Curves.easeOutCubic,

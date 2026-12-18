@@ -64,7 +64,8 @@ at a glance.
 - **Holiday-aware** - date ranges registered as holidays are skipped from
   stats instead of counting as unmarked
 - **CSV export / import** - share your marks as a spreadsheet-ready CSV from
-  Settings and re-import them on any device to keep your data safe
+  Settings, then paste it back or simply open the file with BunkSafe to restore
+  it on any device
 
 ### Routine
 - **Weekly routine** - place subjects on each weekday; today's list is
@@ -215,8 +216,11 @@ macOS and Linux build from the same source.
 
 - No account, no server, no analytics, no ads, no tracking SDKs.
 - Attendance data is stored on your device and never uploaded.
-- The only Android permissions are notifications and receive-boot-completed
-  (to restore reminders after a reboot).
+- The optional **APK updates** signup is the only network request: when it is
+  connected, it sends just the email you type to the configured form service.
+  Nothing else leaves the device.
+- Android permissions: notifications, receive-boot-completed (to restore
+  reminders after a reboot) and internet (for that optional signup).
 - PDFs are generated on-device and leave it only when you choose to share.
 - Attendance marks can be exported and re-imported as CSV from Settings.
 - Uninstalling the app removes its local data. There is no cloud sync - export

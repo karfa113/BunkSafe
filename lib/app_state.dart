@@ -15,8 +15,10 @@ class AppState extends ChangeNotifier {
   List<Subject> _subjects = [];
   List<ExtraClass> _extras = [];
   List<Holiday> _holidays = [];
+  Map<String, String> _importedSubjects = {};
   Set<String> _holidayDateCache = {};
   int _ecaCount = 0;
+  bool _tourSeen = false;
 
   AppState(this.storage) {
     _routine = storage.loadRoutine();
@@ -25,8 +27,10 @@ class AppState extends ChangeNotifier {
     _subjects = storage.loadSubjects();
     _extras = storage.loadExtras();
     _holidays = storage.loadHolidays();
+    _importedSubjects = storage.loadImportedSubjects();
     _rebuildHolidayCache();
     _ecaCount = storage.loadEca();
+    _tourSeen = storage.loadTourSeen();
     // One-time migration: pull subjects from existing routine/extras into the
     // saved subjects list, so they survive class deletions.
     var migrated = false;
@@ -83,6 +87,20 @@ class AppState extends ChangeNotifier {
     return List.unmodifiable(list);
   }
   int get ecaCount => _ecaCount;
+  bool get tourSeen => _tourSeen;
+
+  Future<void> completeTour() async {
+    if (_tourSeen) return;
+    _tourSeen = true;
+    await storage.saveTourSeen(true);
+    notifyListeners();
+  }
+
+  Future<void> replayTour() async {
+    _tourSeen = false;
+    await storage.saveTourSeen(false);
+    notifyListeners();
+  }
 
   void _rebuildHolidayCache() {
     final set = <String>{};
@@ -332,41 +350,121 @@ class AppState extends ChangeNotifier {
     return buffer.toString();
   }
 
-  /// Merges marks from a CSV produced by [exportAttendanceCsv].
-  /// Rows for unknown class ids (deleted classes) are skipped.
-  /// Returns `(applied, skipped)`.
+  /// Merges marks from a CSV. Accepts the canonical export format as well as
+  /// spreadsheet variants: BOM, `;`/tab delimiters, reordered or missing
+  /// columns, several date formats and word statuses.
+  ///
+  /// Rows are matched to a class by `class_id` when it still exists, otherwise
+  /// by subject + weekday (routine) or subject + date (extra class). Returns
+  /// `(applied, skipped)`.
   Future<(int, int)> importAttendanceCsv(String text) async {
-    final lines = text
+    final lines = stripBom(text)
         .split(RegExp(r'\r?\n'))
         .where((l) => l.trim().isNotEmpty)
         .toList();
     if (lines.isEmpty) return (0, 0);
 
-    var start = 0;
-    final header =
-        parseCsvLine(lines.first).map((c) => c.trim().toLowerCase()).toList();
-    if (header.contains('date') || header.contains('status')) start = 1;
+    final delimiter = detectDelimiter(lines.first);
+    final header = parseCsvLine(lines.first, delimiter: delimiter)
+        .map((c) => c.trim().toLowerCase())
+        .toList();
 
-    final knownIds = _allClassSubjects().keys.toSet();
+    var dateCol = 0;
+    var subjectCol = 1;
+    var idCol = 2;
+    var statusCol = 3;
+    var start = 0;
+    var sawId = false;
+    for (var i = 0; i < header.length; i++) {
+      switch (header[i]) {
+        case 'date':
+          dateCol = i;
+          start = 1;
+        case 'subject':
+          subjectCol = i;
+          start = 1;
+        case 'class_id':
+        case 'classid':
+        case 'id':
+          idCol = i;
+          sawId = true;
+          start = 1;
+        case 'status':
+          statusCol = i;
+          start = 1;
+      }
+    }
+    if (start == 0 && parseCsvLine(lines.first, delimiter: delimiter).length <= 3) {
+      // Bare `date,subject,status` file.
+      idCol = -1;
+      statusCol = 2;
+    }
+    if (!sawId && idCol == statusCol) idCol = -1;
+
+    final classById = _allClassSubjects();
+    final routineBySubjectDay = <String, List<String>>{};
+    for (final c in _routine) {
+      routineBySubjectDay
+          .putIfAbsent('${c.subject.toLowerCase()}|${c.weekday}', () => [])
+          .add(c.id);
+    }
+
     var applied = 0;
     var skipped = 0;
+    var importedChanged = false;
     for (var i = start; i < lines.length; i++) {
-      final cells = parseCsvLine(lines[i]);
-      if (cells.length < 4) {
+      final cells = parseCsvLine(lines[i], delimiter: delimiter);
+      String cell(int col) =>
+          (col >= 0 && col < cells.length) ? cells[col] : '';
+
+      final date = parseCsvDate(cell(dateCol));
+      final status = _statusFromCsv(cell(statusCol));
+      final rawId = cell(idCol).trim();
+      final subject = cell(subjectCol).trim();
+      if (date == null || status == null) {
         skipped++;
         continue;
       }
-      final date = DateTime.tryParse(cells[0].trim());
-      final id = cells[2].trim();
-      final status = _statusFromCsv(cells[3]);
-      if (date == null || id.isEmpty || status == null) {
+
+      String? id;
+      if (rawId.isNotEmpty && classById.containsKey(rawId)) {
+        id = rawId;
+      } else if (subject.isNotEmpty) {
+        final routineIds =
+            routineBySubjectDay['${subject.toLowerCase()}|${date.weekday}'];
+        if (routineIds != null && routineIds.length == 1) {
+          id = routineIds.first;
+        } else {
+          final extras = _extras
+              .where((e) =>
+                  e.subject.toLowerCase() == subject.toLowerCase() &&
+                  DateUtils.isSameDay(e.date, date))
+              .toList();
+          if (extras.length == 1) {
+            id = extras.first.id;
+          } else if (rawId.isNotEmpty) {
+            // Restore history even when the class no longer exists.
+            id = rawId;
+            if (_importedSubjects[rawId] != subject) {
+              _importedSubjects[rawId] = subject;
+              importedChanged = true;
+            }
+          } else {
+            final synthetic =
+                'imp_${subject.toLowerCase().replaceAll(RegExp(r'\s+'), '_')}';
+            id = synthetic;
+            if (_importedSubjects[synthetic] != subject) {
+              _importedSubjects[synthetic] = subject;
+              importedChanged = true;
+            }
+          }
+        }
+      }
+      if (id == null) {
         skipped++;
         continue;
       }
-      if (!knownIds.contains(id)) {
-        skipped++;
-        continue;
-      }
+
       final key = keyFor(date, id);
       if (status == AttendanceStatus.none) {
         _records.remove(key);
@@ -376,6 +474,9 @@ class AppState extends ChangeNotifier {
       applied++;
     }
 
+    if (importedChanged) {
+      await storage.saveImportedSubjects(_importedSubjects);
+    }
     if (applied > 0) {
       await storage.saveAttendance(_records);
       _refreshTodayReminder();
@@ -409,7 +510,7 @@ class AppState extends ChangeNotifier {
 
   // ------- Stats -------
   Map<String, String> _allClassSubjects() {
-    final map = <String, String>{};
+    final map = <String, String>{..._importedSubjects};
     for (final c in _routine) {
       map[c.id] = c.subject;
     }
@@ -511,6 +612,7 @@ class AppState extends ChangeNotifier {
     for (final e in _extras) {
       set.add(e.subject);
     }
+    set.addAll(_importedSubjects.values);
     final list = set.toList()..sort();
     return list;
   }
@@ -593,8 +695,10 @@ class AppState extends ChangeNotifier {
     _extras = [];
     _holidays = [];
     _holidayDateCache = {};
+    _importedSubjects = {};
     _threshold = 75;
     _ecaCount = 0;
+    _tourSeen = false;
     await storage.clearAll();
     _refreshTodayReminder();
     notifyListeners();
