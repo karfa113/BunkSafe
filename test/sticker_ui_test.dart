@@ -570,6 +570,19 @@ void main() {
     expect(state.hasActiveWarning('Mathematics'), isTrue);
   });
 
+  test('CSV import registers new subjects for the routine editor',
+      () async {
+    final state = await _seeded();
+    expect(state.subjects.any((s) => s.name == 'Chemistry'), isFalse);
+
+    await state.importAttendanceCsv(
+      'date,subject,class_id,status\n2026-01-05,Chemistry,chem_1,P\n',
+    );
+
+    expect(state.subjects.any((s) => s.name == 'Chemistry'), isTrue);
+    expect(state.findSubject('Chemistry'), isNotNull);
+  });
+
   testWidgets('reduce motion renders without animation errors',
       (tester) async {
     final state = await _seeded();

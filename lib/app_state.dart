@@ -524,6 +524,7 @@ class AppState extends ChangeNotifier {
     var applied = 0;
     var skipped = 0;
     var importedChanged = false;
+    var subjectsChanged = false;
     for (var i = start; i < lines.length; i++) {
       final cells = parseCsvLine(lines[i], delimiter: delimiter);
       String cell(int col) =>
@@ -584,8 +585,23 @@ class AppState extends ChangeNotifier {
         _records[key] = status;
       }
       applied++;
+
+      // Make sure the subject exists in the saved list too, so the routine
+      // editor and other pickers recognize subjects that only came from a CSV.
+      if (subject.isNotEmpty &&
+          !_subjects.any(
+              (s) => s.name.toLowerCase() == subject.toLowerCase())) {
+        _subjects.add(Subject(
+          name: subject,
+          colorValue: _defaultColorFor(subject),
+        ));
+        subjectsChanged = true;
+      }
     }
 
+    if (subjectsChanged) {
+      await storage.saveSubjects(_subjects);
+    }
     if (importedChanged) {
       await storage.saveImportedSubjects(_importedSubjects);
     }
