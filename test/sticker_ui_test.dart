@@ -431,6 +431,8 @@ void main() {
     try {
       await _pumpApp(tester, state);
       await _openTab(tester, 'Settings');
+      await tester.ensureVisible(find.text('Import attendance CSV'));
+      await tester.pump();
       await tester.tap(find.text('Import attendance CSV'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -481,6 +483,91 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(state.tourSeen, isTrue);
+  });
+
+  test('excluding a subject removes it from overall attendance', () async {
+    final state = await _seeded();
+    expect(state.overallPercent(), 100);
+
+    await state.setSubjectIncluded('Mathematics', false);
+    expect(state.overallStats().$2, 0);
+    expect(state.overallPercent(), 0);
+
+    await state.setSubjectIncluded('Mathematics', true);
+    expect(state.overallPercent(), 100);
+  });
+
+  testWidgets('stats checkbox excludes a subject', (tester) async {
+    final state = await _seeded();
+    await _pumpApp(tester, state);
+    await _openTab(tester, 'Stats');
+
+    final box = find.byKey(const ValueKey('include_Mathematics'));
+    await tester.ensureVisible(box);
+    await tester.tap(box);
+    await tester.pump();
+
+    expect(state.isSubjectIncluded('Mathematics'), isFalse);
+  });
+
+  test('unmarkedClassesToday counts unmarked classes only', () async {
+    final state = await _seeded();
+    // The seeded class is already marked present.
+    expect(state.unmarkedClassesToday(), 0);
+
+    final now = DateTime.now();
+    await state.addClass(ClassItem(
+      id: 'c9',
+      subject: 'Physics',
+      start: const TimeOfDay(hour: 11, minute: 0),
+      end: const TimeOfDay(hour: 12, minute: 0),
+      weekday: now.weekday,
+      colorValue: kSubjectAccent.toARGB32(),
+    ));
+    expect(state.unmarkedClassesToday(), 1);
+
+    await state.addHoliday(start: now, end: now);
+    expect(state.unmarkedClassesToday(), 0);
+
+    await state.deleteHoliday(state.holidays.first.id);
+    await state.setStatus(now, 'c9', AttendanceStatus.absent);
+    expect(state.unmarkedClassesToday(), 0);
+  });
+
+  test('reminder settings default to 6 PM and persist', () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = await StorageService.create();
+    final state = AppState(storage);
+    expect(state.remindersEnabled, isTrue);
+    expect(state.reminderTime, const TimeOfDay(hour: 18, minute: 0));
+
+    await state.setRemindersEnabled(false);
+    await state.setReminderTime(const TimeOfDay(hour: 21, minute: 30));
+
+    final again = AppState(storage);
+    expect(again.remindersEnabled, isFalse);
+    expect(again.reminderTime, const TimeOfDay(hour: 21, minute: 30));
+  });
+
+  test('below-target warning fires once and re-arms after recovery',
+      () async {
+    final state = await _seeded();
+    final now = DateTime.now();
+
+    await state.setStatus(now, 'c1', AttendanceStatus.absent);
+    expect(state.hasActiveWarning('Mathematics'), isTrue);
+
+    // Staying below target keeps the same warning (no duplicates).
+    await state.setStatus(now, 'c1', AttendanceStatus.absent);
+    expect(state.hasActiveWarning('Mathematics'), isTrue);
+
+    // Recovery clears it...
+    await state.setStatus(now, 'c1', AttendanceStatus.present);
+    expect(state.hasActiveWarning('Mathematics'), isFalse);
+
+    // ...so a new drop can warn again.
+    await state.setStatus(now, 'c1', AttendanceStatus.absent);
+    expect(state.hasActiveWarning('Mathematics'), isTrue);
   });
 
   testWidgets('reduce motion renders without animation errors',

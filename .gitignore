@@ -81,3 +81,6 @@ secrets.json
 Thumbs.db
 *.bak
 *.tmp
+
+# Personal release-mail drafts
+mail/

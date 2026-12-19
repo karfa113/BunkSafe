@@ -1,20 +1,22 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color, TimeOfDay;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
-/// Daily 6 PM reminder if no attendance is marked for today.
-/// Re-armed from AppState whenever attendance changes (or the app boots).
+/// Local "you still have classes to mark" reminder.
+///
+/// Re-armed from AppState whenever attendance, the routine or the reminder
+/// settings change (or when the app boots).
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
 
   static const int _reminderId = 1001;
-  static const int _reminderHour = 18; // 6 PM
-  static const int _reminderMinute = 0;
+  static const int _warningId = 1002;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -48,7 +50,7 @@ class NotificationService {
         // Fall back to UTC if device timezone lookup fails.
       }
 
-      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const androidInit = AndroidInitializationSettings('ic_stat_bunksafe');
       const iosInit = DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -84,17 +86,36 @@ class NotificationService {
     }
   }
 
-  /// Schedules (or refreshes) the 6 PM reminder for today.
-  /// If [hasMarkForToday] is true, any pending reminder is cancelled.
-  /// If 6 PM has already passed, no reminder is scheduled.
-  Future<void> rescheduleTodayReminder({required bool hasMarkForToday}) async {
+  /// Serialized so rapid state changes can't leave a stale reminder behind:
+  /// every call cancels and reschedules, so the last one must win.
+  Future<void> _queue = Future<void>.value();
+
+  /// Schedules today's reminder, or cancels it when there is nothing to mark.
+  /// Does nothing when the reminder time has already passed today.
+  Future<void> rescheduleReminder({
+    required bool enabled,
+    required TimeOfDay time,
+    required int unmarkedCount,
+  }) {
+    final next = _queue.then(
+      (_) => _reschedule(enabled, time, unmarkedCount),
+    );
+    _queue = next.catchError((_) {});
+    return next;
+  }
+
+  Future<void> _reschedule(
+    bool enabled,
+    TimeOfDay time,
+    int unmarkedCount,
+  ) async {
     await init();
     if (!_supported) return;
 
     try {
       await _plugin.cancel(_reminderId);
     } catch (_) {}
-    if (hasMarkForToday) return;
+    if (!enabled || unmarkedCount <= 0) return;
 
     final now = tz.TZDateTime.now(tz.local);
     final fireTime = tz.TZDateTime(
@@ -102,29 +123,39 @@ class NotificationService {
       now.year,
       now.month,
       now.day,
-      _reminderHour,
-      _reminderMinute,
+      time.hour,
+      time.minute,
     );
-    if (!fireTime.isAfter(now)) return; // 6 PM has already passed today
+    if (!fireTime.isAfter(now)) return;
 
-    const androidDetails = AndroidNotificationDetails(
+    final body = unmarkedCount == 1
+        ? '1 class is still unmarked today. Tap to mark it.'
+        : '$unmarkedCount classes are still unmarked today. Tap to mark them.';
+
+    final androidDetails = AndroidNotificationDetails(
       'bunksafe_daily_reminder',
       'Attendance reminder',
       channelDescription:
-          'Reminds you to mark today\'s attendance if it\'s still empty at 6 PM.',
+          'Reminds you to mark classes that are still unmarked.',
       importance: Importance.high,
       priority: Priority.high,
-      ticker: 'Attendance reminder',
+      color: const Color(0xFFB6F522),
+      icon: 'ic_stat_bunksafe',
+      largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),
+      styleInformation:
+          BigTextStyleInformation(body, contentTitle: 'BunkSafe'),
+      category: AndroidNotificationCategory.reminder,
+      ticker: 'BunkSafe',
     );
     const iosDetails = DarwinNotificationDetails();
-    const details =
+    final details =
         NotificationDetails(android: androidDetails, iOS: iosDetails);
 
     try {
       await _plugin.zonedSchedule(
         _reminderId,
         'BunkSafe',
-        'You haven\'t marked today\'s attendance yet. Tap to update.',
+        body,
         fireTime,
         details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -138,10 +169,60 @@ class NotificationService {
     }
   }
 
-  Future<void> cancelTodayReminder() async {
-    if (_initFuture == null || !_supported) return;
+  /// Immediate warning when one or more subjects drop below their target.
+  Future<void> showAttendanceWarning({
+    required List<({String subject, double percent, double target})> subjects,
+  }) async {
+    await init();
+    if (!_supported || subjects.isEmpty) return;
+
+    final single = subjects.length == 1;
+    final first = subjects.first;
+    final title = single
+        ? '${first.subject} is below target'
+        : '${subjects.length} subjects are below target';
+    final body = single
+        ? '${first.subject} is at ${first.percent.toStringAsFixed(1)}% - below your ${first.target.toStringAsFixed(0)}% target.'
+        : 'Open BunkSafe to see which subjects need attention.';
+
+    final androidDetails = AndroidNotificationDetails(
+      'bunksafe_attendance_warning',
+      'Attendance warnings',
+      channelDescription:
+          'Warns you when a subject drops below its attendance target.',
+      importance: Importance.high,
+      priority: Priority.high,
+      color: const Color(0xFFEA5328),
+      icon: 'ic_stat_bunksafe',
+      largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),
+      styleInformation: InboxStyleInformation(
+        subjects
+            .map((s) =>
+                '${s.subject}: ${s.percent.toStringAsFixed(1)}% · target ${s.target.toStringAsFixed(0)}%')
+            .toList(),
+        contentTitle: title,
+      ),
+      category: AndroidNotificationCategory.reminder,
+      ticker: 'BunkSafe',
+    );
+    const iosDetails = DarwinNotificationDetails();
+    final details =
+        NotificationDetails(android: androidDetails, iOS: iosDetails);
+
     try {
-      await _plugin.cancel(_reminderId);
+      await _plugin.show(_warningId, 'BunkSafe', body, details);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Failed to show attendance warning: $e');
+      }
+    }
+  }
+
+  Future<void> cancelAttendanceWarning() async {
+    await init();
+    if (!_supported) return;
+    try {
+      await _plugin.cancel(_warningId);
     } catch (_) {}
   }
 }

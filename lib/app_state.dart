@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import 'models.dart';
 import 'services/csv_io.dart';
 import 'services/notification_service.dart';
-import 'services/widget_sync.dart';
 import 'storage.dart';
 
 class AppState extends ChangeNotifier {
@@ -16,9 +15,13 @@ class AppState extends ChangeNotifier {
   List<ExtraClass> _extras = [];
   List<Holiday> _holidays = [];
   Map<String, String> _importedSubjects = {};
+  Set<String> _excludedSubjects = {};
   Set<String> _holidayDateCache = {};
   int _ecaCount = 0;
   bool _tourSeen = false;
+  bool _remindersEnabled = true;
+  TimeOfDay _reminderTime = const TimeOfDay(hour: 18, minute: 0);
+  Set<String> _warnedSubjects = {};
 
   AppState(this.storage) {
     _routine = storage.loadRoutine();
@@ -28,9 +31,17 @@ class AppState extends ChangeNotifier {
     _extras = storage.loadExtras();
     _holidays = storage.loadHolidays();
     _importedSubjects = storage.loadImportedSubjects();
+    _excludedSubjects = storage.loadExcludedSubjects();
     _rebuildHolidayCache();
     _ecaCount = storage.loadEca();
     _tourSeen = storage.loadTourSeen();
+    _remindersEnabled = storage.loadRemindersEnabled();
+    final reminderMinutes = storage.loadReminderMinutes();
+    _reminderTime = TimeOfDay(
+      hour: reminderMinutes ~/ 60,
+      minute: reminderMinutes % 60,
+    );
+    _warnedSubjects = storage.loadWarnedSubjects();
     // One-time migration: pull subjects from existing routine/extras into the
     // saved subjects list, so they survive class deletions.
     var migrated = false;
@@ -50,32 +61,118 @@ class AppState extends ChangeNotifier {
     if (migrated) {
       storage.saveSubjects(_subjects);
     }
-    // Fire-and-forget: arm today's 6 PM reminder based on current state.
+    // Fire-and-forget: arm today's reminder based on current state.
     _refreshTodayReminder();
-    // Prime the home-screen widget (if it's on a home screen).
-    WidgetSync.refresh(this);
   }
 
   @override
   void notifyListeners() {
     super.notifyListeners();
-    // Best-effort: keep the Android home-screen widget in sync after every
-    // state mutation. WidgetSync swallows its own errors and is a no-op on
-    // non-Android platforms.
-    WidgetSync.refresh(this);
+    // Re-arm the "classes left unmarked" reminder after any change.
+    _refreshTodayReminder();
+    // Warn once if a subject just dropped below its target.
+    _refreshWarnings();
   }
+
+  /// Re-evaluates today's reminder (called when the app returns to front).
+  void refreshReminder() => _refreshTodayReminder();
 
   void _refreshTodayReminder() {
-    NotificationService.instance
-        .rescheduleTodayReminder(hasMarkForToday: hasAnyMarkForToday());
+    NotificationService.instance.rescheduleReminder(
+      enabled: _remindersEnabled,
+      time: _reminderTime,
+      unmarkedCount: unmarkedClassesToday(),
+    );
   }
 
-  bool hasAnyMarkForToday() {
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    for (final k in _records.keys) {
-      if (k.startsWith('$today|')) return true;
+  /// Today's routine + extra classes that still have no mark.
+  int unmarkedClassesToday() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (holidayFor(today) != null) return 0;
+    final ids = <String>{
+      ...classesForWeekday(today.weekday).map((c) => c.id),
+      ...extrasForDate(today).map((e) => e.id),
+    };
+    var count = 0;
+    for (final id in ids) {
+      if (statusFor(today, id) == AttendanceStatus.none) count++;
     }
-    return false;
+    return count;
+  }
+
+  bool get remindersEnabled => _remindersEnabled;
+  TimeOfDay get reminderTime => _reminderTime;
+
+  /// True when a below-target warning is currently active for [subject].
+  bool hasActiveWarning(String subject) =>
+      _warnedSubjects.contains(subject.trim().toLowerCase());
+
+  /// Warns once when a subject drops below its target, re-arms after it
+  /// recovers, and clears the warning when nothing is below target anymore.
+  void _refreshWarnings() {
+    final below = <({String subject, double percent, double target})>[];
+    final belowNames = <String>{};
+    final seen = <String>{};
+    for (final name in _trackedSubjectNames()) {
+      final key = name.trim().toLowerCase();
+      if (!seen.add(key)) continue;
+      final (_, held) = statsForSubject(name);
+      if (held == 0) continue;
+      final pct = subjectPercent(name);
+      final target = effectiveThreshold(name);
+      if (pct >= target) continue;
+      belowNames.add(key);
+      if (!_warnedSubjects.contains(key)) {
+        below.add((subject: name, percent: pct, target: target));
+      }
+    }
+
+    final recovered = _warnedSubjects.difference(belowNames);
+    if (recovered.isNotEmpty) _warnedSubjects.removeAll(recovered);
+    if (below.isNotEmpty) {
+      _warnedSubjects.addAll(below.map((b) => b.subject.toLowerCase()));
+      NotificationService.instance.showAttendanceWarning(subjects: below);
+    } else if (belowNames.isEmpty && recovered.isNotEmpty) {
+      NotificationService.instance.cancelAttendanceWarning();
+    }
+    if (recovered.isNotEmpty || below.isNotEmpty) {
+      storage.saveWarnedSubjects(_warnedSubjects);
+    }
+  }
+
+  Set<String> _trackedSubjectNames() {
+    final set = <String>{};
+    void add(String name) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty) set.add(trimmed);
+    }
+
+    for (final s in _subjects) {
+      add(s.name);
+    }
+    for (final c in _routine) {
+      add(c.subject);
+    }
+    for (final e in _extras) {
+      add(e.subject);
+    }
+    for (final s in _importedSubjects.values) {
+      add(s);
+    }
+    return set;
+  }
+
+  Future<void> setRemindersEnabled(bool enabled) async {
+    if (_remindersEnabled == enabled) return;
+    _remindersEnabled = enabled;
+    await storage.saveRemindersEnabled(enabled);
+    notifyListeners();
+  }
+
+  Future<void> setReminderTime(TimeOfDay time) async {
+    _reminderTime = time;
+    await storage.saveReminderMinutes(time.hour * 60 + time.minute);
+    notifyListeners();
   }
 
   List<ClassItem> get routine => List.unmodifiable(_routine);
@@ -163,6 +260,21 @@ class AppState extends ChangeNotifier {
       if (s.name.toLowerCase() == name.toLowerCase()) return s;
     }
     return null;
+  }
+
+  /// Whether [name] counts toward the overall attendance figure.
+  bool isSubjectIncluded(String name) =>
+      !_excludedSubjects.contains(name.trim().toLowerCase());
+
+  Future<void> setSubjectIncluded(String name, bool included) async {
+    final key = name.trim().toLowerCase();
+    if (key.isEmpty) return;
+    final changed = included
+        ? _excludedSubjects.remove(key)
+        : _excludedSubjects.add(key);
+    if (!changed) return;
+    await storage.saveExcludedSubjects(_excludedSubjects);
+    notifyListeners();
   }
 
   Color colorForSubject(String name) => kSubjectAccent;
@@ -558,10 +670,13 @@ class AppState extends ChangeNotifier {
   (int, int) overallStats() {
     int p = 0;
     int t = 0;
+    final subjectById = _allClassSubjects();
     for (final entry in _records.entries) {
       final parts = entry.key.split('|');
       if (parts.isEmpty) continue;
       if (_holidayDateCache.contains(parts.first)) continue;
+      final subject = subjectById[parts.last];
+      if (subject != null && !isSubjectIncluded(subject)) continue;
       final v = entry.value;
       if (v == AttendanceStatus.present) {
         p++;
@@ -571,6 +686,7 @@ class AppState extends ChangeNotifier {
       }
     }
     for (final s in _subjects) {
+      if (!isSubjectIncluded(s.name)) continue;
       p += s.priorPresent;
       t += s.priorHeld;
     }
@@ -621,10 +737,13 @@ class AppState extends ChangeNotifier {
   (int, int) _rawHeldStats() {
     int p = 0;
     int t = 0;
+    final subjectById = _allClassSubjects();
     for (final entry in _records.entries) {
       final parts = entry.key.split('|');
       if (parts.isEmpty) continue;
       if (_holidayDateCache.contains(parts.first)) continue;
+      final subject = subjectById[parts.last];
+      if (subject != null && !isSubjectIncluded(subject)) continue;
       final v = entry.value;
       if (v == AttendanceStatus.present) {
         p++;
@@ -634,6 +753,7 @@ class AppState extends ChangeNotifier {
       }
     }
     for (final s in _subjects) {
+      if (!isSubjectIncluded(s.name)) continue;
       p += s.priorPresent;
       t += s.priorHeld;
     }
@@ -696,9 +816,13 @@ class AppState extends ChangeNotifier {
     _holidays = [];
     _holidayDateCache = {};
     _importedSubjects = {};
+    _excludedSubjects = {};
     _threshold = 75;
     _ecaCount = 0;
     _tourSeen = false;
+    _remindersEnabled = true;
+    _reminderTime = const TimeOfDay(hour: 18, minute: 0);
+    _warnedSubjects = {};
     await storage.clearAll();
     _refreshTodayReminder();
     notifyListeners();

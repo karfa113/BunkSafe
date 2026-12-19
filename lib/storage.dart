@@ -11,7 +11,11 @@ class StorageService {
   static const _kEca = 'eca_v1';
   static const _kHolidays = 'holidays_v1';
   static const _kImportedSubjects = 'imported_subjects_v1';
+  static const _kExcludedSubjects = 'excluded_subjects_v1';
   static const _kTourSeen = 'tour_seen_v1';
+  static const _kRemindersEnabled = 'reminders_enabled_v1';
+  static const _kReminderMinutes = 'reminder_minutes_v1';
+  static const _kWarnedSubjects = 'warned_subjects_v1';
 
   final SharedPreferences prefs;
   StorageService(this.prefs);
@@ -60,6 +64,28 @@ class StorageService {
   bool loadTourSeen() => prefs.getBool(_kTourSeen) ?? false;
   Future<void> saveTourSeen(bool seen) async =>
       prefs.setBool(_kTourSeen, seen);
+
+  bool loadRemindersEnabled() => prefs.getBool(_kRemindersEnabled) ?? true;
+  Future<void> saveRemindersEnabled(bool v) async =>
+      prefs.setBool(_kRemindersEnabled, v);
+
+  /// Reminder time as minutes since midnight (default 18:00).
+  int loadReminderMinutes() => prefs.getInt(_kReminderMinutes) ?? 18 * 60;
+  Future<void> saveReminderMinutes(int v) async =>
+      prefs.setInt(_kReminderMinutes, v);
+
+  /// Subjects already warned about being below target, so the warning fires
+  /// once per drop instead of on every change.
+  Set<String> loadWarnedSubjects() {
+    final raw = prefs.getString(_kWarnedSubjects);
+    if (raw == null || raw.isEmpty) return {};
+    final list = jsonDecode(raw) as List;
+    return list.map((e) => (e as String).toLowerCase()).toSet();
+  }
+
+  Future<void> saveWarnedSubjects(Set<String> names) async {
+    await prefs.setString(_kWarnedSubjects, jsonEncode(names.toList()));
+  }
 
   List<Subject> loadSubjects() {
     final raw = prefs.getString(_kSubjects);
@@ -140,6 +166,19 @@ class StorageService {
 
   Future<void> saveImportedSubjects(Map<String, String> subjects) async {
     await prefs.setString(_kImportedSubjects, jsonEncode(subjects));
+  }
+
+  /// Subjects unchecked on the Stats page: kept in the app but left out of
+  /// the overall attendance maths.
+  Set<String> loadExcludedSubjects() {
+    final raw = prefs.getString(_kExcludedSubjects);
+    if (raw == null || raw.isEmpty) return {};
+    final list = jsonDecode(raw) as List;
+    return list.map((e) => (e as String).toLowerCase()).toSet();
+  }
+
+  Future<void> saveExcludedSubjects(Set<String> names) async {
+    await prefs.setString(_kExcludedSubjects, jsonEncode(names.toList()));
   }
 
   Future<void> clearAll() async {

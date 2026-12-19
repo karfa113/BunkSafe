@@ -490,7 +490,7 @@ class _TopBarPercent extends StatelessWidget {
     final value = state.overallPercent();
     final below = value < state.threshold;
     return StickerPill(
-      label: '${value.toStringAsFixed(0)}%',
+      label: '${value.toStringAsFixed(2)}%',
       tone: below ? StickerTone.orange : StickerTone.lime,
       icon: below ? Icons.trending_down_rounded : Icons.trending_up_rounded,
     );

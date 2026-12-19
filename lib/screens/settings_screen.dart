@@ -43,7 +43,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const StickerPill(
-                label: 'v2.1.0',
+                label: 'v2.2.0',
                 tone: StickerTone.cream,
                 icon: Icons.sell_rounded,
               ),
@@ -108,6 +108,68 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _SectionTitle('Reminders'),
+          StickerPanel(
+            padding: const EdgeInsets.fromLTRB(14, 6, 10, 10),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.notifications_active_rounded,
+                        size: 18, color: AppColors.yellow),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Daily reminder',
+                            style: AppText.body(13,
+                                weight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Only when classes are still unmarked.',
+                            style: AppText.body(11,
+                                color: AppColors.secondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: state.remindersEnabled,
+                      onChanged: (v) => state.setRemindersEnabled(v),
+                    ),
+                  ],
+                ),
+                if (state.remindersEnabled) ...[
+                  const SizedBox(height: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => _pickReminderTime(context, state),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 6, horizontal: 2),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded,
+                              size: 16, color: AppColors.lime),
+                          const SizedBox(width: 8),
+                          Text('Remind me at', style: AppText.body(12)),
+                          const Spacer(),
+                          StickerPill(
+                            label: state.reminderTime.format(context),
+                            tone: StickerTone.yellow,
+                            icon: Icons.edit_rounded,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -205,7 +267,7 @@ class SettingsScreen extends StatelessWidget {
                       Text('BUNKSAFE', style: AppText.display(22)),
                       const SizedBox(height: 2),
                       Text(
-                        'v2.1.0 · Developed by M. Karfa',
+                        'v2.2.0 · Developed by M. Karfa',
                         style: AppText.body(12,
                             color: AppColors.secondary),
                       ),
@@ -216,19 +278,27 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          _SectionTitle("What's new in 2.1.0"),
+          _SectionTitle("What's new in 2.2.0"),
           StickerPanel(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _NewsRow(
-                  icon: Icons.explore_rounded,
-                  text: 'Guided welcome tour on first launch',
+                  icon: Icons.visibility_off_rounded,
+                  text: 'Exclude subjects from your overall attendance',
                 ),
                 _NewsRow(
-                  icon: Icons.auto_awesome_rounded,
-                  text: 'Sticker-book redesign with glass navigation',
+                  icon: Icons.notifications_active_rounded,
+                  text: 'Daily reminder at your own time - 6 PM by default',
+                ),
+                _NewsRow(
+                  icon: Icons.flag_rounded,
+                  text: 'Warning when a subject drops below its target',
+                ),
+                _NewsRow(
+                  icon: Icons.explore_rounded,
+                  text: 'Guided welcome tour on first launch',
                 ),
                 _NewsRow(
                   icon: Icons.swap_vert_rounded,
@@ -243,10 +313,6 @@ class SettingsScreen extends StatelessWidget {
                   text: 'CSV export, import and direct file opening',
                 ),
                 _NewsRow(
-                  icon: Icons.mail_rounded,
-                  text: 'APK update notifications by email',
-                ),
-                _NewsRow(
                   icon: Icons.speed_rounded,
                   text: 'Smoother scrolling and lighter screens',
                 ),
@@ -256,6 +322,17 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _pickReminderTime(
+      BuildContext context, AppState state) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: state.reminderTime,
+      helpText: 'Reminder time',
+    );
+    if (picked == null) return;
+    await state.setReminderTime(picked);
   }
 
   Future<void> _exportCsv(BuildContext context, AppState state) async {

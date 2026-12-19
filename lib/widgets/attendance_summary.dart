@@ -68,9 +68,18 @@ class AttendanceSummaryCard extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          hasData ? '${percent.toStringAsFixed(0)}%' : '--',
-                          style: AppText.stat.copyWith(color: accent),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.bottomLeft,
+                            child: Text(
+                              hasData
+                                  ? '${percent.toStringAsFixed(2)}%'
+                                  : '--',
+                              style: AppText.stat.copyWith(color: accent),
+                              maxLines: 1,
+                            ),
+                          ),
                         ),
                         if (showFraction && hasData) ...[
                           const SizedBox(width: 6),
